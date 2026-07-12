@@ -1,0 +1,72 @@
+# Gideon Agent Handover Protocol
+
+This file governs how coding agents (OpenAI Codex, Claude Code, or any future agent) collaborate on Gideon without destroying each other's work. Read this file and `AGENT_LOCK.md` **before touching any file in this repository**.
+
+## Source of truth
+
+1. `TASKS.md` is the authoritative build checklist. The eight-step execution plan defines module boundaries.
+2. `AGENT_LOCK.md` records which agent currently owns the repository's write lock and which modules each agent completed.
+3. This file records the rules and the session-by-session handover log.
+
+## Non-negotiable rules
+
+### R1 — One module, one agent, in its entirety
+Work is divided by the **eight delivery bundles ("Steps") in TASKS.md**, not by their inner sections. An agent picks the next incomplete Step and completes **all** of it — implementation, tests, documentation, and completion gate — before the module is considered done. Never leave a Step half-finished for another agent to complete, and never start a Step while another agent holds the lock on it.
+
+### R2 — Never overwrite completed work
+A module marked complete in `TASKS.md` and attributed in the ownership registry (`AGENT_LOCK.md`) is **frozen for rewrites**. You may:
+- Read it, and build on top of it through its public interfaces.
+- Extend it additively when a later module genuinely requires it (new IPC channel, new migration, new prop).
+- Fix an objective bug in it, documented in the handover log with file, line, and reason.
+
+You may **not** refactor, restyle, reformat, rename, or "improve" another agent's completed module without an explicit instruction from the user naming that module.
+
+### R3 — Claim the lock before writing
+Follow the claim procedure in `AGENT_LOCK.md` before editing source. If another agent holds an unexpired lock, do read-only analysis only and tell the user.
+
+### R4 — Match the house style
+This codebase has a deliberate style set by the original agent:
+- Zod-first contracts in `src/shared/`; every IPC boundary parses inputs and outputs.
+- Dense, pragmatic TypeScript; repositories over `node:sqlite` with STRICT tables and versioned migrations in `src/main/data/database.ts` (append a new migration version — never edit an applied one).
+- IPC registrars in `src/main/ipc/` that validate the sender (`trusted()`), a frozen `contextBridge` API in `src/preload/index.ts`.
+- Pure, electron-free logic goes in separate modules so Vitest can cover it; Electron glue stays in `src/main/index.ts` or dedicated integration modules.
+- Secrets never enter renderer state, SQLite, logs, traces, or receipts. Every mutation gets preview → approval → receipt.
+
+New code must be indistinguishable in convention from existing code.
+
+### R5 — Quality gates before "done"
+A module is complete only when all of these pass locally:
+
+```
+npm run lint        # zero errors, zero warnings
+npm run typecheck   # strict, both tsconfigs
+npm test            # all Vitest suites
+npm run build       # production electron-vite build
+```
+
+Do not tick a `TASKS.md` checkbox the gates do not support.
+
+### R6 — Update the ledger in the same session
+When finishing (or abandoning) work you must, in the same session:
+1. Tick the completed checkboxes in `TASKS.md` (and only those).
+2. Update the ownership registry and release the lock in `AGENT_LOCK.md`.
+3. Append a handover log entry below (agent, date, module, what was done, gate results, known gaps).
+4. Keep `README.md`, `ARCHITECTURE.md`, and `SECURITY.md` synchronized with what you shipped.
+
+### R7 — Commit discipline
+The repository history is part of the handover. If the user permits commits, commit at module boundaries with the module name in the subject (e.g. `Step 4: ecosystem — MCP, plugins, observability, Lens`). Never rewrite or amend commits authored by another agent.
+
+### R8 — Conflicts
+If you find uncommitted changes you did not make and the lock says they belong to another agent's unfinished session, **stop and ask the user**. Never "clean up" another agent's work in progress.
+
+## Module ownership summary
+
+See the ownership registry in `AGENT_LOCK.md` for the authoritative table. In short: Codex built Steps 1–3 (desktop foundation, provider system, Ask mode, Act workspace/terminal/browser/Git safety, missions, automations, memory). Claude Code picked up at Step 4.
+
+## Handover log
+
+| Date (UTC) | Agent | Module | Summary |
+|---|---|---|---|
+| 2026-07-11 → 2026-07-12 | OpenAI Codex | Steps 1–3 | Scaffolded the repo and delivered the stable AI desktop core, safe computer operator, and missions/automations/memory. All Steps 1–3 checkboxes in `TASKS.md` ticked. Work left uncommitted (repo has no git history yet). |
+| 2026-07-12 | Claude Code | Governance | Created `HANDOVER.md` and `AGENT_LOCK.md`; claimed the lock for Step 4. |
+| 2026-07-12 | Claude Code | Step 4 | Ecosystem module: MCP server configuration/health/discovery/scoped enablement, signed declarative plugins with isolation and rollback, curated Skill Dock, TraceCollector/Evaluator observability with redacted local traces and diagnostics export, Gideon Lens + tray/notifications/deep links/jump list/graceful shutdown. Gates: lint, typecheck, tests, build all green. |

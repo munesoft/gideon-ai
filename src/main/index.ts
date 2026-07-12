@@ -1,0 +1,272 @@
+import { join, resolve } from "node:path";
+import { app, BrowserWindow, dialog, shell } from "electron";
+import { GideonDatabase } from "./data/database";
+import { ActionReceiptRepository, ConversationRepository, MessageRepository, ProviderRepository, WorkspaceScopeRepository } from "./data/repositories";
+import { registerAppIpc, setChatEventObserver } from "./ipc/register-app-ipc";
+import { registerSystemIpc } from "./ipc/register-system-ipc";
+import { registerMissionIpc } from "./ipc/register-mission-ipc";
+import { registerExtensionIpc } from "./ipc/register-extension-ipc";
+import { MemoryRepository, MissionRepository, WorkflowRepository } from "./data/mission-repositories";
+import { McpServerRepository, PluginKeyRepository, PluginRepository, SettingsRepository, TraceRepository } from "./data/extension-repositories";
+import { WorkflowTriggerEngine } from "./capabilities/workflow-triggers";
+import { AgentRuntimeClient } from "./runtime/agent-runtime-client";
+import { RestartPolicy } from "./runtime/recovery-policy";
+import { SecretVault } from "./security/secret-vault";
+import { installMainProcessRecovery, MainRecoveryJournal } from "./recovery/main-process-recovery";
+import { TraceService } from "./observability/trace-service";
+import { OsIntegration } from "./os-integration";
+import { describeShutdownActivity, shouldConfirmShutdown } from "./os-integration-policy";
+
+let mainWindow: BrowserWindow | null = null;
+let unregisterIpc: (() => void) | null = null;
+let database: GideonDatabase | null = null;
+const runtime = new AgentRuntimeClient();
+const mainRecovery = installMainProcessRecovery(
+  new MainRecoveryJournal(join(app.getPath("userData"), "main-recovery.json")),
+);
+const rendererRecovery = new RestartPolicy(3, 60_000, [300, 1_000, 3_000]);
+let rendererRestartTimer: ReturnType<typeof setTimeout> | null = null;
+let rendererHealthyTimer: ReturnType<typeof setTimeout> | null = null;
+let rendererUnresponsiveTimer: ReturnType<typeof setTimeout> | null = null;
+let shuttingDown = false;
+let quitConfirmed = false;
+const workflowTriggers=new WorkflowTriggerEngine();
+let missionRepositoryRef: MissionRepository | null = null;
+let workflowRepositoryRef: WorkflowRepository | null = null;
+let osIntegration: OsIntegration | null = null;
+
+const iconPath = (): string => app.isPackaged
+  ? join(process.resourcesPath, "icon.png")
+  : join(__dirname, "../../resources/icons/icon-256.png");
+
+const singleInstance = app.requestSingleInstanceLock();
+if (!singleInstance) app.quit();
+if (process.defaultApp && process.argv[1]) app.setAsDefaultProtocolClient("gideon", process.execPath, [resolve(process.argv[1])]);
+else app.setAsDefaultProtocolClient("gideon");
+
+function createWindow(): void {
+  const icon = iconPath();
+  mainWindow = new BrowserWindow({
+    width: 1480,
+    height: 940,
+    minWidth: 1080,
+    minHeight: 700,
+    show: false,
+    backgroundColor: "#080b12",
+    title: "Gideon",
+    icon,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(__dirname, "../preload/index.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+
+  mainWindow.once("ready-to-show", () => mainWindow?.show());
+
+  mainWindow.webContents.on("did-finish-load", () => {
+    if (rendererHealthyTimer) clearTimeout(rendererHealthyTimer);
+    rendererHealthyTimer = setTimeout(() => {
+      rendererRecovery.markHealthy();
+      mainRecovery.markHealthy();
+      rendererHealthyTimer = null;
+    }, 10_000);
+  });
+
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    void _event;
+    void details;
+    if (!shuttingDown && mainWindow) recoverRenderer(mainWindow);
+  });
+
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, description, url, isMainFrame) => {
+    void _event;
+    void description;
+    void url;
+    if (!shuttingDown && isMainFrame && errorCode !== -3 && mainWindow) recoverRenderer(mainWindow);
+  });
+
+  mainWindow.webContents.on("unresponsive", () => {
+    if (rendererUnresponsiveTimer) return;
+    rendererUnresponsiveTimer = setTimeout(() => {
+      rendererUnresponsiveTimer = null;
+      if (!shuttingDown && mainWindow && !mainWindow.isDestroyed()) recoverRenderer(mainWindow);
+    }, 8_000);
+  });
+
+  mainWindow.webContents.on("responsive", () => {
+    if (rendererUnresponsiveTimer) clearTimeout(rendererUnresponsiveTimer);
+    rendererUnresponsiveTimer = null;
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("https://")) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    const currentUrl = mainWindow?.webContents.getURL();
+    if (currentUrl && url !== currentUrl) event.preventDefault();
+  });
+
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+  });
+
+  void loadRenderer(mainWindow).catch(() => {
+    if (!shuttingDown && mainWindow) recoverRenderer(mainWindow);
+  });
+}
+
+function loadRenderer(window: BrowserWindow, hash = ""): Promise<void> {
+  return process.env.ELECTRON_RENDERER_URL
+    ? window.loadURL(hash ? `${process.env.ELECTRON_RENDERER_URL}#${hash}` : process.env.ELECTRON_RENDERER_URL)
+    : window.loadFile(join(__dirname, "../renderer/index.html"), hash ? { hash } : undefined);
+}
+
+function recoverRenderer(window: BrowserWindow): void {
+  if (window.isDestroyed() || rendererRestartTimer) return;
+  if (rendererHealthyTimer) clearTimeout(rendererHealthyTimer);
+  rendererHealthyTimer = null;
+  const decision = rendererRecovery.next();
+  if (decision.exhausted) {
+    void dialog.showMessageBox(window, {
+      type: "error",
+      title: "Gideon interface recovery",
+      message: "Gideon's interface could not recover safely.",
+      detail: "Your local data remains intact. You can attempt one fresh reload or close Gideon.",
+      buttons: ["Reload interface", "Close Gideon"],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    }).then(({ response }) => {
+      if (response === 0 && !window.isDestroyed()) {
+        rendererRecovery.markHealthy();
+        void loadRenderer(window).catch(() => recoverRenderer(window));
+      } else app.quit();
+    });
+    return;
+  }
+  rendererRestartTimer = setTimeout(() => {
+    rendererRestartTimer = null;
+    if (!window.isDestroyed()) void loadRenderer(window).catch(() => recoverRenderer(window));
+  }, decision.retryInMs);
+}
+
+app.whenReady().then(() => {
+  app.setAppUserModelId("com.munesoft.gideon");
+  createWindow();
+  if (!mainWindow) throw new Error("Gideon window could not be created.");
+  database = new GideonDatabase(join(app.getPath("userData"), "gideon.sqlite"));
+  const workspaceScopeRepository=new WorkspaceScopeRepository(database.connection);
+  const unregisterSystem = registerSystemIpc(database.startupStatus);
+  const unregisterApp = registerAppIpc({
+    window: mainWindow,
+    providers: new ProviderRepository(database.connection),
+    conversations: new ConversationRepository(database.connection),
+    messages: new MessageRepository(database.connection),
+    receipts: new ActionReceiptRepository(database.connection),
+    workspaceScopes: workspaceScopeRepository,
+    vault: new SecretVault(join(app.getPath("userData"), "secrets.vault.json")),
+    workspaceRecoveryRoot: join(app.getPath("userData"), "workspace-recovery"),
+    browserArtifactRoot: join(app.getPath("userData"), "artifacts"),
+    runtime,
+  });
+  const missionRepository=new MissionRepository(database.connection),workflowRepository=new WorkflowRepository(database.connection),memoryRepository=new MemoryRepository(database.connection);
+  missionRepositoryRef = missionRepository; workflowRepositoryRef = workflowRepository;
+  const settingsRepository = new SettingsRepository(database.connection);
+  const traceService = new TraceService(new TraceRepository(database.connection));
+  osIntegration = new OsIntegration({
+    getMainWindow: () => mainWindow,
+    preloadPath: join(__dirname, "../preload/index.cjs"),
+    iconPath: iconPath(),
+    artifactRoot: join(app.getPath("userData"), "artifacts"),
+    loadRenderer: (window, hash) => loadRenderer(window, hash),
+  });
+  osIntegration.apply(settingsRepository.getOsSettings());
+  const unregisterExtension = registerExtensionIpc({
+    window: mainWindow,
+    mcpServers: new McpServerRepository(database.connection),
+    plugins: new PluginRepository(database.connection),
+    pluginKeys: new PluginKeyRepository(database.connection),
+    settings: settingsRepository, traces: traceService, osIntegration,
+    appVersion: app.getVersion(),
+  });
+  // Connect the trace collector and notifications to the validated chat event stream.
+  const requestStarts = new Map<string, number>();
+  setChatEventObserver((event) => {
+    osIntegration?.notifyChatEvent(event);
+    if (event.type === "started") { requestStarts.set(event.requestId, Date.now()); traceService.record({ category: "agent", name: "request", attributes: { requestId: event.requestId } }); }
+    else if (event.type === "completed") {
+      const startedAt = requestStarts.get(event.requestId); requestStarts.delete(event.requestId);
+      traceService.record({ category: "model", name: "response", attributes: { requestId: event.requestId }, durationMs: startedAt ? Date.now() - startedAt : null });
+      void traceService.evaluateResponse("", event.message.content, { requestId: event.requestId });
+    }
+    else if (event.type === "failed") { requestStarts.delete(event.requestId); traceService.record({ category: "model", name: "response", status: "error", attributes: { requestId: event.requestId, error: event.error } }); }
+    else if (event.type === "provider_fallback") traceService.record({ category: "model", name: "fallback", attributes: { provider: event.provider, model: event.model } });
+    else if (event.type === "usage_report") traceService.recordUsage({ provider: event.provider, model: event.model, inputTokens: event.inputTokens, outputTokens: event.outputTokens, estimatedCostUsd: event.estimatedCostUsd });
+    else if (event.type === "tool_completed") traceService.record({ category: "tool", name: event.receipt.toolName, status: event.receipt.status === "completed" ? "ok" : "error", attributes: { risk: event.receipt.risk, status: event.receipt.status }, durationMs: event.receipt.durationMs ?? null });
+  });
+  const refreshWorkflowTriggers=()=>workflowTriggers.start(workflowRepository.list(),(workflow,input)=>{const run=workflowRepository.createRun(workflow.id,true,input);workflowRepository.finishRun(run.id,"dry-run",[`Unattended ${String(input.trigger)} trigger validated; side effects await foreground approval.`],{trigger:input.trigger});},workspaceScopeRepository.list().map(scope=>scope.path));
+  const unregisterMission = registerMissionIpc(mainWindow,missionRepository,workflowRepository,memoryRepository,refreshWorkflowTriggers,{
+    onMission: (status, report) => { traceService.record({ category: "workflow", name: "mission", status: status === "failed" ? "error" : "ok", attributes: { status } }); osIntegration?.notifyMissionUpdate(status, report); },
+    onWorkflowRun: (status, workflowName) => { traceService.record({ category: "workflow", name: "run", status: status === "failed" ? "error" : "ok", attributes: { status, workflow: workflowName } }); osIntegration?.notify(status === "completed" ? "Automation completed" : "Automation failed", workflowName); },
+  });
+  refreshWorkflowTriggers();
+  runtime.start();
+  unregisterIpc = () => { unregisterSystem(); unregisterApp(); unregisterMission(); unregisterExtension(); setChatEventObserver(null); };
+  osIntegration.handleArgv(process.argv.slice(1));
+
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on("second-instance", (_event, argv) => { osIntegration?.handleArgv(argv.slice(1)); });
+app.on("open-url", (event, url) => { event.preventDefault(); osIntegration?.handleDeepLink(url); });
+
+app.on("before-quit", (event) => {
+  if (quitConfirmed || shuttingDown || !mainWindow || mainWindow.isDestroyed()) return;
+  const runningMissions = missionRepositoryRef?.list().filter((mission) => mission.status === "running").length ?? 0;
+  const activeWorkflowRuns = workflowRepositoryRef?.list()
+    .flatMap((workflow) => workflowRepositoryRef?.listRuns(workflow.id) ?? [])
+    .filter((run) => run.status === "running").length ?? 0;
+  const activity = { runningMissions, activeWorkflowRuns, pendingApprovals: 0 };
+  if (!shouldConfirmShutdown(activity)) return;
+  event.preventDefault();
+  void dialog.showMessageBox(mainWindow, {
+    type: "warning", title: "Gideon is still working",
+    message: "Quit while work is in progress?",
+    detail: `Gideon still has ${describeShutdownActivity(activity)}. Missions and automations resume from their last durable checkpoint on the next launch.`,
+    buttons: ["Keep working", "Quit anyway"], defaultId: 0, cancelId: 0, noLink: true,
+  }).then(({ response }) => {
+    if (response === 1) { quitConfirmed = true; app.quit(); }
+  });
+});
+
+app.on("window-all-closed", () => {
+  if (osIntegration?.keepRunningInBackground()) return;
+  if (process.platform !== "darwin") app.quit();
+});
+
+app.on("will-quit", () => {
+  shuttingDown = true;
+  mainRecovery.markShuttingDown();
+  osIntegration?.dispose();
+  osIntegration = null;
+  unregisterIpc?.();
+  unregisterIpc = null;
+  runtime.stop();
+  workflowTriggers.stop();
+  database?.close();
+  database = null;
+  missionRepositoryRef = null;
+  workflowRepositoryRef = null;
+  if (rendererRestartTimer) clearTimeout(rendererRestartTimer);
+  if (rendererHealthyTimer) clearTimeout(rendererHealthyTimer);
+  if (rendererUnresponsiveTimer) clearTimeout(rendererUnresponsiveTimer);
+  mainRecovery.dispose();
+});

@@ -1,0 +1,46 @@
+# Security model
+
+Gideon treats the renderer, model output, downloaded content, tools and plugins as separate trust domains.
+
+## Foundation invariants
+
+- `contextIsolation` is enabled.
+- `nodeIntegration` is disabled.
+- Renderer sandboxing and web security are enabled.
+- The renderer receives a narrow, frozen API instead of `ipcRenderer`.
+- IPC responses are validated at the preload boundary.
+- New windows are denied; HTTPS links open in the operating system browser.
+- Unexpected top-level navigation is blocked.
+- A restrictive Content Security Policy is set in the renderer document.
+- Raw provider credentials must never enter renderer state, logs, traces or SQLite.
+- Provider credentials cross only the main-to-utility process boundary for the duration of a model request.
+- Proposed provider credentials are connection-tested in the utility process before Gideon writes a new encrypted secret or provider configuration.
+- Cancelling a model request terminates the utility process so the underlying network operation does not continue silently.
+- A crashed utility process fails in-flight requests and never replays them automatically, preventing duplicate model or tool side effects.
+- Recovery journals contain only bounded attempt counters and timestamps; raw errors, prompts, responses, and credentials are not persisted.
+
+## Capability policy
+
+Read-only operations within an approved workspace may be low risk. Writes, tests and allowlisted commands are medium risk. Deletion, publishing, pushing, messaging, payments, account changes and privileged commands are always high risk and require explicit approval.
+
+Remembered workspace paths do not become active capabilities automatically. A user must activate a stored scope in each app session, and revocation immediately prevents new Act-mode requests from receiving that workspace capability.
+
+File-write approvals are single-use and revision-bound. A stale approval cannot overwrite bytes changed by another program after the user reviewed the diff.
+
+Directory creation and rename are medium-risk, single-use operations. Deletion is high-risk, requires the user to type the exact protected relative path, revalidates the target after approval, and moves content into recovery storage instead of permanently erasing it.
+
+The command runner accepts named development presets only. It never accepts a free-form renderer or model command, uses a fixed working-directory scope and reduced environment, and blocks shell composition, redirection, nested shells, downloads, privilege escalation, and destructive command patterns before approval. Output, runtime, exit status, and changed-file reporting are bounded; cancellation terminates the Windows process tree.
+
+Git capability arguments are fixed and passed without an arbitrary shell. Repository inspection is low risk; add and commit are revision-bound medium-risk actions. Normal push is high risk and requires exact typed remote/branch confirmation. Force push, tag publication, and release creation have no executable tool path. Remote URLs are sanitized before entering model or renderer context, and interactive Git credential prompts are disabled.
+
+Browser capability sessions are ephemeral, sandboxed, HTTPS-only, and limited to explicitly approved public domains. Localhost, private network ranges, permission prompts, popup windows, and cross-domain redirects are blocked. Page capture never reads cookie APIs, authorization headers, stored browser credentials, or password-field values. Any form submission—including messaging, purchase, or account-changing forms—uses a redacted field preview and high-risk typed confirmation.
+
+Operator approval grants are single-use and request-bound. Cancellation revokes unused grants, stops command process trees and browser navigation, and creates durable receipts. Central trace redaction removes common API keys, authorization values, URL credentials, and Windows usernames from receipt summaries, command streams, model-facing command results, and tool errors.
+
+Mission budgets are enforced before a step completes, and parallel steps with overlapping workspace paths are rejected. Mission and workflow checkpoints contain structured state, not provider credentials. Unattended workflow triggers create dry-run records by default; sensitive nodes remain subject to foreground approval policies. Folder triggers accept only remembered workspace roots, and webhook listeners bind only to loopback with constant-time secret comparison.
+
+Sensitive memories cannot be persisted without explicit consent. Memory scope, provenance, expiration, pinning, editing, export, and deletion remain user-visible. Local semantic vectors never leave the device. Untrusted attachments and retrieved memory are data context only and cannot silently replace system instructions or capability policy.
+
+MCP servers are deny-by-default: configuration changes reset approval and enablement, secrets can never be granted as a scope, and discovered tools outside the granted file, network, or command scopes are filtered before they reach the tool registry. Plugins are declarative documents verified by canonical integrity hash and Ed25519 signature from an explicitly trusted publisher key; activation enforces declared capabilities, is crash- and timeout-isolated, and receives a host context with no path to the credential vault or provider repository. A broken or malicious extension can only fail itself.
+
+Traces, summaries, and evaluations are local records that pass centralized redaction before storage and again before diagnostics export; prompt text and file contents never enter traces. Telemetry is opt-in and aggregates locally only. Gideon Lens and `gideon://` deep links are validated against strict schemas and routed into the ordinary composer and approval pipeline, so no operating-system entry point can start privileged work, and shutdown during active missions or automation runs requires explicit confirmation.

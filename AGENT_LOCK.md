@@ -1,0 +1,45 @@
+# Gideon Agent Lock
+
+Cooperative write lock for coding agents. This file is the mechanism: agents edit it to claim and release the repository, and every agent must obey what it says. Read `HANDOVER.md` for the full rules.
+
+## How the lock works
+
+1. **Before editing any source file**, read the `CURRENT LOCK` block below.
+2. If `Holder` is `NONE`, claim the lock: set `Holder` to your agent name, `Module` to the TASKS.md Step you are taking, and `Claimed (UTC)` to the current time. Save this file **before** your first source edit.
+3. If `Holder` is another agent and the claim is **less than 24 hours old**, the repository is read-only for you. Analyze, plan, and report — do not write. Tell the user who holds the lock.
+4. If the claim is **older than 24 hours**, treat it as stale: note the takeover in the lock history, claim the lock, and flag the stale session to the user before changing files the previous holder listed as in-progress.
+5. When your module passes its gates (see HANDOVER.md R5), release the lock: set `Holder` back to `NONE`, move your claim to the lock history, and update the ownership registry.
+6. One lock, whole repository. Locks are claimed per **Step** (module) of `TASKS.md` — never per section or per file.
+
+An agent that has not claimed the lock may still safely: read files, run read-only commands (lint/typecheck/tests do not count as writes to tracked source but may generate build artifacts — acceptable), and edit **only** this file and `HANDOVER.md` to claim or comment.
+
+## CURRENT LOCK
+
+| Field | Value |
+|---|---|
+| Holder | NONE |
+| Module | — |
+| Claimed (UTC) | — |
+| Session intent | — |
+
+## Lock history
+
+| Claimed (UTC) | Released (UTC) | Holder | Module | Outcome |
+|---|---|---|---|---|
+| 2026-07-12 13:00 | 2026-07-12 16:30 | claude-code | Step 4 — Ecosystem and futuristic product experience | Completed: sections 9, 10, and 11 implemented with 3 new test suites (extension-system, observability, os-integration). Gates green: lint 0 warnings, strict typecheck, 103/103 tests, production build. Lock released. |
+
+## Ownership registry
+
+Modules listed here are complete and frozen for rewrites (HANDOVER.md R2). Extend additively; never refactor without an explicit user instruction.
+
+| Module (TASKS.md Step) | Owner | Status | Primary files |
+|---|---|---|---|
+| Step 1 — Stable AI desktop core | OpenAI Codex | Complete | `src/main/index.ts`, `src/main/data/database.ts`, `src/main/data/repositories.ts`, `src/main/runtime/*`, `src/main/recovery/*`, `src/main/security/secret-vault.ts`, `src/preload/index.ts`, `src/renderer/src/App.tsx`, `src/shared/contracts.ts`, `src/runtime/index.ts` |
+| Step 2 — Safe computer operator | OpenAI Codex | Complete | `src/main/capabilities/workspace-*.ts`, `src/main/capabilities/command-risk.ts`, `src/main/capabilities/browser-capability.ts`, `src/main/capabilities/approval-*.ts`, `src/main/ipc/register-app-ipc.ts`, `src/main/security/trace-redaction.ts` |
+| Step 3 — Missions, automations, and memory | OpenAI Codex | Complete | `src/shared/mission-contracts.ts`, `src/main/data/mission-repositories.ts`, `src/main/ipc/register-mission-ipc.ts`, `src/main/capabilities/framework-workflow.ts`, `src/main/capabilities/workflow-triggers.ts`, `src/renderer/src/components/MissionWorkspace.tsx` |
+| Step 4 — Ecosystem and futuristic product experience | Claude Code | Complete | `src/shared/extension-contracts.ts`, `src/main/data/extension-repositories.ts`, `src/main/capabilities/extension-manager.ts`, `src/main/observability/trace-service.ts`, `src/main/os-integration-policy.ts`, `src/main/os-integration.ts`, `src/main/ipc/register-extension-ipc.ts`, `src/renderer/src/components/SystemCenter.tsx`, `src/renderer/src/components/LensSurface.tsx`, `tests/extension-system.test.ts`, `tests/observability.test.ts`, `tests/os-integration.test.ts` |
+| Steps 5–8 | Unclaimed | Not started | — |
+
+## Shared files (no single owner — additive edits only)
+
+`src/shared/contracts.ts`, `src/preload/index.ts`, `src/main/index.ts`, `src/main/data/database.ts` (append migrations only), `src/renderer/src/App.tsx`, `TASKS.md`, `README.md`, `ARCHITECTURE.md`, `SECURITY.md`, `package.json`. Any agent may extend these while holding the lock, but only in the additive style described in HANDOVER.md R2/R4.
