@@ -2,11 +2,11 @@
 
 _Updated 2026-07-12 for 0.1.0 (development preview)._
 
-## Not yet available (planned in TASKS.md Steps 6–8)
+## Not yet available (planned in TASKS.md Steps 7–8)
 
-- **No installer yet.** Gideon runs from source (`npm run dev`); Windows packaging, code signing, and auto-update land in Steps 6 and 8.
+- **The installer is unsigned.** `npm run package` produces a working Windows installer (see [PACKAGING.md](PACKAGING.md)), but code signing, signed auto-update, checksums, and SBOM land in Step 8 — expect a SmartScreen warning until then.
 - **Startup splash video and voice intro** (`/intro`, `/voices`) are not wired in yet (Step 7).
-- Clean-machine install/upgrade/repair/uninstall verification depends on packaging (Step 6/8).
+- Clean-machine acceptance testing, upgrade, and repair verification land in Step 8 (install/uninstall on the development machine is verified).
 
 ## Known limitations
 

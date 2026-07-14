@@ -137,7 +137,7 @@ Primary outcome: Gideon is secure, recoverable, accessible, supportable, and rea
 
 Required work:
 
-- [x] Finish optional accounts, encrypted sync, shared workspaces, roles, policies, managed providers, remote approvals, audit controls, and quotas. (Billing awaits a real cloud service; see section 12.)
+- [x] Finish optional accounts, encrypted sync, shared workspaces, roles, policies, managed providers, remote approvals, audit controls, and quotas. (Billing was removed from scope: Gideon is an open project with no paid service.)
 - [x] Complete encrypted backup, restore, export, selective deletion, account deletion, and documented data locations.
 - [x] Complete the renderer, preload, main, utility, tool, plugin, browser, and cloud threat model.
 - [x] Automate IPC, CSP, dependency, secret-redaction, prompt-injection, replay, cancellation, and race-condition security tests.
@@ -163,11 +163,11 @@ Primary outcome: a packageable Gideon Windows release candidate that contains ev
 
 Required work:
 
-- [ ] Configure Windows packaging and production metadata.
-- [ ] Bundle the renderer, preload, main process, utility runtime, migrations, icons, and production dependencies.
-- [ ] Build the Windows installer, installed application executable, shortcuts, and uninstaller.
-- [ ] Exclude tests, logs, local databases, credentials, development files, and private source maps from artifacts.
-- [ ] Verify the unpacked application and unsigned test installer start without missing modules.
+- [x] Configure Windows packaging and production metadata.
+- [x] Bundle the renderer, preload, main process, utility runtime, migrations, icons, and production dependencies.
+- [x] Build the Windows installer, installed application executable, shortcuts, and uninstaller.
+- [x] Exclude tests, logs, local databases, credentials, development files, and private source maps from artifacts.
+- [x] Verify the unpacked application and unsigned test installer start without missing modules.
 
 Completion gate:
 
@@ -467,8 +467,7 @@ The eight bundle checklists summarize the work. The detailed checklist below def
 - [x] Add team-approved MCP servers, plugins, tools, and workflow templates.
 - [x] Add remote mission monitoring and approval.
 - [x] Add audit export, retention, legal hold, and administrative controls.
-- [ ] Add billing. (Quotas, budgets, and daily rate limits are complete; billing requires the future hosted service.)
-- [x] Add quotas, budgets, and rate limits.
+- [x] Add quotas, budgets, and rate limits. (Billing was removed from scope by the project owner: Gideon is an open project with no paid service.)
 - [x] Complete threat modeling and privacy review before enabling cloud sync.
 
 ## 13. Data lifecycle and recovery
@@ -511,7 +510,7 @@ The eight bundle checklists summarize the work. The detailed checklist below def
 - [x] Add reduced-motion testing.
 - [ ] Test supported Windows display scales and resolutions.
 - [x] Test offline startup and provider-network failure.
-- [ ] Test clean install, upgrade, downgrade rejection, repair, and uninstall. (Blocked on Step 6 packaging.)
+- [ ] Test clean install, upgrade, downgrade rejection, repair, and uninstall. (Install and uninstall are verified on the development machine — Step 6; upgrade, downgrade rejection, repair, and a clean machine are Step 8 scope.)
 
 ## 16. Documentation and support
 
@@ -528,14 +527,14 @@ The eight bundle checklists summarize the work. The detailed checklist below def
 
 ## 17. Windows packaging and release
 
-- [ ] Choose and configure the Windows packaging tool.
-- [ ] Add package scripts for unpacked, installer, and release builds.
-- [ ] Add a production application ID, product name, company name, description, and version metadata.
-- [ ] Bundle renderer, preload, main, utility runtime, migrations, icons, and required production dependencies.
-- [ ] Verify `@munesoft/agent` and provider adapters are included in the packaged application.
-- [ ] Ensure development files, tests, logs, local databases, credentials, and source maps are excluded from release artifacts.
-- [ ] Create a Windows installer with start-menu and optional desktop shortcuts.
-- [ ] Add uninstall behavior that clearly offers to preserve or delete user data.
+- [x] Choose and configure the Windows packaging tool.
+- [x] Add package scripts for unpacked, installer, and release builds.
+- [x] Add a production application ID, product name, company name, description, and version metadata.
+- [x] Bundle renderer, preload, main, utility runtime, migrations, icons, and required production dependencies.
+- [x] Verify `@munesoft/agent` and provider adapters are included in the packaged application.
+- [x] Ensure development files, tests, logs, local databases, credentials, and source maps are excluded from release artifacts.
+- [x] Create a Windows installer with start-menu and optional desktop shortcuts.
+- [x] Add uninstall behavior that clearly offers to preserve or delete user data.
 - [ ] Acquire and configure a Windows code-signing certificate.
 - [ ] Sign the application executable, installer, and update artifacts.
 - [ ] Add signed automatic updates with release channels and rollback protection.

@@ -1,0 +1,41 @@
+# Gideon Windows packaging. One documented command from a clean checkout:
+#   npm ci && npm run package
+appId: com.munesoft.gideon
+productName: Gideon
+copyright: Copyright © 2026 Munesoft and Gideon contributors
+directories:
+  output: dist
+  buildResources: build
+
+# Only the compiled application enters the artifact. Tests, logs, local databases, credentials,
+# development files, and source maps never ship; production node_modules are added automatically.
+files:
+  - "out/**"
+  - "package.json"
+  - "!**/*.map"
+  - "!**/*.tsbuildinfo"
+
+extraResources:
+  - from: build/icon.png
+    to: icon.png
+
+asar: true
+npmRebuild: false
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Gideon
+  artifactName: Gideon-Setup-${version}.${ext}
+  uninstallDisplayName: Gideon
+  include: build/installer.nsh
+  deleteAppDataOnUninstall: false

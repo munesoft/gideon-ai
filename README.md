@@ -83,7 +83,16 @@ Verification:
 npm run lint
 npm run typecheck
 npm test
+npm run test:e2e
 npm run build
+npm run security:deps
+```
+
+Windows packaging (see [docs/PACKAGING.md](docs/PACKAGING.md)):
+
+```powershell
+npm run package          # unpacked app + NSIS installer in dist/
+npm run verify:packaged  # smoke-test the packaged executable
 ```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [SECURITY.md](SECURITY.md) before adding privileged capabilities.

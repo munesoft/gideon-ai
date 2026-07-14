@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "description": "Gideon — a secure, local-first AI agent desktop workspace.",
+  "author": "Munesoft",
+  "homepage": "https://github.com/munesoft/gideon",
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
@@ -15,6 +17,9 @@
     "test:e2e": "playwright test",
     "lint": "eslint . --max-warnings 0",
     "security:deps": "npm audit --audit-level=high",
+    "package": "npm run build && electron-builder --win --publish never",
+    "package:dir": "npm run build && electron-builder --win --dir --publish never",
+    "verify:packaged": "playwright test tests-e2e/packaged.spec.ts",
     "generate:icons": "python scripts/generate-icons.py"
   },
   "dependencies": {
@@ -37,6 +42,7 @@
     "@types/react-syntax-highlighter": "^15.5.13",
     "@vitejs/plugin-react": "^5.1.1",
     "electron": "^43.1.0",
+    "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",

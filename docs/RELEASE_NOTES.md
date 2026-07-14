@@ -19,5 +19,8 @@ MCP servers with scoped, approval-gated enablement and tool discovery; signed de
 ### Production hardening (Step 5)
 Optional local accounts with deployment modes (local-only / personal-sync / team); end-to-end encrypted sync envelopes and backups (AES-256-GCM, scrypt, passphrase never stored); shared workspaces with role enforcement; managed provider policies, daily quotas, remote approvals, audit log with retention and legal hold; full documented data export, selective deletion, complete local deletion, interrupted-write recovery; threat model and automated security gate tests; documentation set (providers, approvals, extensions, data, privacy, terms, notices, troubleshooting).
 
+### Windows packaging foundation (Step 6)
+`npm run package` builds the unpacked application and an unsigned per-user NSIS installer with start-menu/desktop shortcuts and an uninstaller that offers to keep or delete local data. The packaged build is smoke-verified by `npm run verify:packaged`. Signing and auto-update follow in Step 8.
+
 ### Upgrade notes
 Database migrates automatically (schema v9) after creating a checkpointed backup. No manual steps.

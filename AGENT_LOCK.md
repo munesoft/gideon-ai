@@ -27,7 +27,8 @@ An agent that has not claimed the lock may still safely: read files, run read-on
 | Claimed (UTC) | Released (UTC) | Holder | Module | Outcome |
 |---|---|---|---|---|
 | 2026-07-12 13:00 | 2026-07-12 16:30 | claude-code | Step 4 — Ecosystem and futuristic product experience | Completed: sections 9, 10, and 11 implemented with 3 new test suites (extension-system, observability, os-integration). Gates green: lint 0 warnings, strict typecheck, 103/103 tests, production build. Lock released. |
-| 2026-07-12 17:00 | 2026-07-14 (session end) | claude-code | Step 5 — Production hardening and mass adoption | Completed sections 12–16 with 5 new unit suites and a Playwright Electron e2e suite (137 unit + 6 e2e tests). Gates green. Items left honestly unchecked: billing, independent third-party review, provider-dependent e2e flows, contrast/display-scale, packaging-dependent install tests (see HANDOVER log). Lock released. |
+| 2026-07-12 17:00 | 2026-07-14 (session end) | claude-code | Step 5 — Production hardening and mass adoption | Completed sections 12–16 with 5 new unit suites and a Playwright Electron e2e suite (137 unit + 6 e2e tests). Gates green. Items left honestly unchecked: independent third-party review, provider-dependent e2e flows, contrast/display-scale, packaging-dependent install tests (see HANDOVER log; billing later removed from scope — open project). Lock released. |
+| 2026-07-14 11:30 | 2026-07-14 (same session) | claude-code | Step 6 — Windows packaging foundation | Completed: electron-builder config, NSIS installer with data-preservation uninstall prompt, packaging scripts, packaged smoke spec; unpacked app and silent install/uninstall verified on this machine. Gates green. Lock released. |
 
 ## Ownership registry
 
@@ -40,7 +41,8 @@ Modules listed here are complete and frozen for rewrites (HANDOVER.md R2). Exten
 | Step 3 — Missions, automations, and memory | OpenAI Codex | Complete | `src/shared/mission-contracts.ts`, `src/main/data/mission-repositories.ts`, `src/main/ipc/register-mission-ipc.ts`, `src/main/capabilities/framework-workflow.ts`, `src/main/capabilities/workflow-triggers.ts`, `src/renderer/src/components/MissionWorkspace.tsx` |
 | Step 4 — Ecosystem and futuristic product experience | Claude Code | Complete | `src/shared/extension-contracts.ts`, `src/main/data/extension-repositories.ts`, `src/main/capabilities/extension-manager.ts`, `src/main/observability/trace-service.ts`, `src/main/os-integration-policy.ts`, `src/main/os-integration.ts`, `src/main/ipc/register-extension-ipc.ts`, `src/renderer/src/components/SystemCenter.tsx`, `src/renderer/src/components/LensSurface.tsx`, `tests/extension-system.test.ts`, `tests/observability.test.ts`, `tests/os-integration.test.ts` |
 | Step 5 — Production hardening and mass adoption | Claude Code | Complete | `src/shared/team-contracts.ts`, `src/main/teams/team-service.ts`, `src/main/data/lifecycle-service.ts`, `src/main/ipc/register-team-ipc.ts`, `THREAT_MODEL.md`, `tests/team-system.test.ts`, `tests/data-lifecycle.test.ts`, `tests/security-gate.test.ts`, `tests/ipc-boundary.test.ts`, `tests-e2e/app.spec.ts`, `playwright.config.ts`, `docs/*` |
-| Steps 6–8 | Unclaimed | Not started | — |
+| Step 6 — Windows packaging foundation | Claude Code | Complete | `electron-builder.yml`, `build/installer.nsh`, `tests-e2e/packaged.spec.ts`, `docs/PACKAGING.md`, packaging scripts in `package.json` |
+| Steps 7–8 | Unclaimed | Not started | — |
 
 ## Shared files (no single owner — additive edits only)
 
