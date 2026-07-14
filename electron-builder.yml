@@ -15,9 +15,14 @@ files:
   - "!**/*.map"
   - "!**/*.tsbuildinfo"
 
+# Startup media ships as read-only application resources; playback history lives in userData.
 extraResources:
   - from: build/icon.png
     to: icon.png
+  - from: intro
+    to: intro
+  - from: voices
+    to: voices
 
 asar: true
 npmRebuild: false

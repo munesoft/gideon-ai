@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +20,7 @@ test("the packaged application starts every process and reaches the onboarding s
   const profile = mkdtempSync(join(tmpdir(), "gideon-packaged-"));
   const app = await electron.launch({
     executablePath: packagedExe,
-    env: { ...process.env, GIDEON_USER_DATA: profile },
+    env: { ...process.env, GIDEON_USER_DATA: profile, GIDEON_SKIP_SPLASH: "1" },
   });
   try {
     const page = await app.firstWindow();
@@ -37,6 +37,29 @@ test("the packaged application starts every process and reaches the onboarding s
     page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
     await page.waitForTimeout(1_500);
     expect(errors.filter((text) => /Cannot find module|ERR_MODULE_NOT_FOUND|ERR_FILE_NOT_FOUND/i.test(text))).toEqual([]);
+  } finally {
+    await app.close().catch(() => undefined);
+    rmSync(profile, { recursive: true, force: true });
+  }
+});
+
+test("the packaged application ships read-only startup media and persists playback history", async () => {
+  const resources = join(packagedExe, "..", "resources");
+  expect(existsSync(join(resources, "intro"))).toBe(true);
+  expect(existsSync(join(resources, "voices"))).toBe(true);
+  const profile = mkdtempSync(join(tmpdir(), "gideon-packaged-splash-"));
+  const app = await electron.launch({
+    executablePath: packagedExe,
+    env: { ...process.env, GIDEON_USER_DATA: profile },
+  });
+  try {
+    const page = await app.firstWindow();
+    await page.waitForSelector(".gideon-shell, .splash-surface", { timeout: 45_000 });
+    // The rotation state is written at selection time, before playback completes.
+    await expect.poll(() => existsSync(join(profile, "splash-rotation.json")), { timeout: 30_000 }).toBe(true);
+    const state = JSON.parse(readFileSync(join(profile, "splash-rotation.json"), "utf8")) as { schemaVersion: number; played: string[] };
+    expect(state.schemaVersion).toBe(1);
+    expect(state.played).toEqual(["1"]);
   } finally {
     await app.close().catch(() => undefined);
     rmSync(profile, { recursive: true, force: true });

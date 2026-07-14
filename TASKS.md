@@ -188,26 +188,26 @@ Primary outcome: every Gideon launch begins with the official synchronized video
 
 Required work:
 
-- [ ] Discover and validate the official startup video inside `/intro` without hardcoding an unsupported extension.
-- [ ] Discover and validate `intro` plus numbered voice files `1`, `2`, `3`, `4`, and `5` inside `/voices`.
-- [ ] Create a dedicated secure splash window that appears on every application launch before the main interface is shown.
-- [ ] Begin the splash video and the `intro` audio together as the official synchronized startup experience.
-- [ ] Always play the complete `intro` audio before starting any numbered audio.
-- [ ] Play exactly one numbered audio file per application launch.
-- [ ] Force the first launch sequence to be `intro` followed by `1`.
-- [ ] On later launches, randomly select only from numbered files that have not yet played in the current cycle.
-- [ ] Never repeat a numbered audio file until all five have played once.
-- [ ] After all five numbered files have played, atomically reset the cycle and create a new randomized order.
-- [ ] Persist the cycle, remaining files, played files, and schema version inside Electron `userData` so closing the app does not reset playback history.
-- [ ] Write playback state atomically so a crash cannot corrupt or prematurely reset the cycle.
-- [ ] Keep the main window hidden until both the splash video and the `intro` → numbered audio chain finish.
-- [ ] If the video ends before the audio chain, hold or loop its final visual without replaying audio.
-- [ ] If audio ends before the video, keep the splash visible until the video completes.
-- [ ] Close the splash exactly once, reveal the ready main window, and transfer keyboard focus normally.
-- [ ] Prevent duplicate audio or splash windows during second-instance, reload, crash-recovery, and development hot-reload events.
-- [ ] Add bounded timeouts and a graceful fallback so a missing, corrupt, or unsupported media file cannot permanently block application startup.
-- [ ] Record only safe startup diagnostics; never place local usernames or absolute media paths in renderer-visible errors.
-- [ ] Add deterministic tests for first launch, no-repeat selection, cycle reset, persistence, corruption recovery, missing media, playback completion ordering, and exactly-one numbered file per launch.
+- [x] Discover and validate the official startup video inside `/intro` without hardcoding an unsupported extension.
+- [x] Discover and validate `intro` plus numbered voice files `1`, `2`, `3`, `4`, and `5` inside `/voices`.
+- [x] Create a dedicated secure splash window that appears on every application launch before the main interface is shown.
+- [x] Begin the splash video and the `intro` audio together as the official synchronized startup experience.
+- [x] Always play the complete `intro` audio before starting any numbered audio.
+- [x] Play exactly one numbered audio file per application launch.
+- [x] Force the first launch sequence to be `intro` followed by `1`.
+- [x] On later launches, randomly select only from numbered files that have not yet played in the current cycle.
+- [x] Never repeat a numbered audio file until all five have played once.
+- [x] After all five numbered files have played, atomically reset the cycle and create a new randomized order.
+- [x] Persist the cycle, remaining files, played files, and schema version inside Electron `userData` so closing the app does not reset playback history.
+- [x] Write playback state atomically so a crash cannot corrupt or prematurely reset the cycle.
+- [x] Keep the main window hidden until both the splash video and the `intro` → numbered audio chain finish.
+- [x] If the video ends before the audio chain, hold or loop its final visual without replaying audio.
+- [x] If audio ends before the video, keep the splash visible until the video completes.
+- [x] Close the splash exactly once, reveal the ready main window, and transfer keyboard focus normally.
+- [x] Prevent duplicate audio or splash windows during second-instance, reload, crash-recovery, and development hot-reload events.
+- [x] Add bounded timeouts and a graceful fallback so a missing, corrupt, or unsupported media file cannot permanently block application startup.
+- [x] Record only safe startup diagnostics; never place local usernames or absolute media paths in renderer-visible errors.
+- [x] Add deterministic tests for first launch, no-repeat selection, cycle reset, persistence, corruption recovery, missing media, playback completion ordering, and exactly-one numbered file per launch.
 
 Completion gate:
 
@@ -548,22 +548,22 @@ The eight bundle checklists summarize the work. The detailed checklist below def
 
 ## 18. Gideon startup splash screen and intro audio
 
-- [ ] Load the official startup video from `/intro` into a dedicated splash window on every application launch.
-- [ ] Keep the main window hidden until startup media completes or the bounded recovery timeout is reached.
-- [ ] Start the splash video and `intro` audio together.
-- [ ] Always finish `intro` before playing a numbered voice.
-- [ ] Play exactly one numbered voice (`1`–`5`) per launch.
-- [ ] On the first launch, play `intro` followed by `1`.
-- [ ] Randomize only the remaining unplayed voices `2`–`5` during the first cycle.
-- [ ] Prevent numbered voice repetition until all five have played.
-- [ ] Start a newly randomized five-voice cycle after completing the previous cycle.
-- [ ] Persist versioned rotation history in Electron `userData` using atomic writes.
-- [ ] Recover safely from missing, corrupt, unsupported, or incomplete state and media.
-- [ ] Synchronize completion so the splash remains until both the video and audio chain finish.
-- [ ] Prevent duplicate splash windows and duplicate playback during reload, recovery, or second-instance handling.
-- [ ] Package `/intro` and `/voices` as read-only application resources.
-- [ ] Add deterministic rotation, persistence, synchronization, failure, and packaged-resource tests.
-- [ ] Verify the installed Windows application preserves playback history across launches and upgrades.
+- [x] Load the official startup video from `/intro` into a dedicated splash window on every application launch.
+- [x] Keep the main window hidden until startup media completes or the bounded recovery timeout is reached.
+- [x] Start the splash video and `intro` audio together.
+- [x] Always finish `intro` before playing a numbered voice.
+- [x] Play exactly one numbered voice (`1`–`5`) per launch.
+- [x] On the first launch, play `intro` followed by `1`.
+- [x] Randomize only the remaining unplayed voices `2`–`5` during the first cycle.
+- [x] Prevent numbered voice repetition until all five have played.
+- [x] Start a newly randomized five-voice cycle after completing the previous cycle.
+- [x] Persist versioned rotation history in Electron `userData` using atomic writes.
+- [x] Recover safely from missing, corrupt, unsupported, or incomplete state and media.
+- [x] Synchronize completion so the splash remains until both the video and audio chain finish.
+- [x] Prevent duplicate splash windows and duplicate playback during reload, recovery, or second-instance handling.
+- [x] Package `/intro` and `/voices` as read-only application resources.
+- [x] Add deterministic rotation, persistence, synchronization, failure, and packaged-resource tests.
+- [ ] Verify the installed Windows application preserves playback history across launches and upgrades. (Across launches is verified in the packaged and dev e2e suites; across upgrades needs the Step 8 update flow.)
 
 ## Definition of done
 

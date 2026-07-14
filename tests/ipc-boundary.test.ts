@@ -22,6 +22,7 @@ describe("renderer, preload, and main boundary integration", () => {
     const registrars = [
       "src/main/ipc/register-app-ipc.ts", "src/main/ipc/register-system-ipc.ts", "src/main/ipc/register-mission-ipc.ts",
       "src/main/ipc/register-extension-ipc.ts", "src/main/ipc/register-team-ipc.ts", "src/main/os-integration.ts",
+      "src/main/splash/splash-controller.ts",
     ].map(read).join("\n");
     const eventOnly = new Set(["chatEvent", "systemEvent"]);
     for (const key of Object.keys(IPC_CHANNELS)) {

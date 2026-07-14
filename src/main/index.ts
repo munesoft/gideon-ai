@@ -1,5 +1,5 @@
 import { join, resolve } from "node:path";
-import { app, BrowserWindow, dialog, shell } from "electron";
+import { app, BrowserWindow, dialog, protocol, shell } from "electron";
 import { GideonDatabase } from "./data/database";
 import { ActionReceiptRepository, ConversationRepository, MessageRepository, ProviderRepository, WorkspaceScopeRepository } from "./data/repositories";
 import { registerAppIpc, setChatEventObserver } from "./ipc/register-app-ipc";
@@ -19,6 +19,7 @@ import { installMainProcessRecovery, MainRecoveryJournal } from "./recovery/main
 import { TraceService } from "./observability/trace-service";
 import { OsIntegration } from "./os-integration";
 import { describeShutdownActivity, shouldConfirmShutdown } from "./os-integration-policy";
+import { SplashController } from "./splash/splash-controller";
 
 let mainWindow: BrowserWindow | null = null;
 let unregisterIpc: (() => void) | null = null;
@@ -37,13 +38,27 @@ const workflowTriggers=new WorkflowTriggerEngine();
 let missionRepositoryRef: MissionRepository | null = null;
 let workflowRepositoryRef: WorkflowRepository | null = null;
 let osIntegration: OsIntegration | null = null;
+let splashController: SplashController | null = null;
+let traceServiceRef: TraceService | null = null;
+let mainWindowReadyToShow = false;
 
 const iconPath = (): string => app.isPackaged
   ? join(process.resourcesPath, "icon.png")
   : join(__dirname, "../../resources/icons/icon-256.png");
+const mediaDir = (name: "intro" | "voices"): string => app.isPackaged
+  ? join(process.resourcesPath, name)
+  : join(__dirname, "../..", name);
+
+// The main window stays hidden until both it and the startup splash experience are ready.
+function maybeShowMainWindow(): void {
+  if (!mainWindowReadyToShow || !(splashController?.isComplete ?? true)) return;
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) { mainWindow.show(); mainWindow.focus(); }
+}
 
 // Integration tests isolate their profile; production always uses the default userData path.
 if (process.env.GIDEON_USER_DATA) app.setPath("userData", process.env.GIDEON_USER_DATA);
+
+protocol.registerSchemesAsPrivileged([{ scheme: "gideon-media", privileges: { stream: true } }]);
 
 const singleInstance = app.requestSingleInstanceLock();
 if (!singleInstance) app.quit();
@@ -71,7 +86,7 @@ function createWindow(): void {
     },
   });
 
-  mainWindow.once("ready-to-show", () => mainWindow?.show());
+  mainWindow.once("ready-to-show", () => { mainWindowReadyToShow = true; maybeShowMainWindow(); });
 
   mainWindow.webContents.on("did-finish-load", () => {
     if (rendererHealthyTimer) clearTimeout(rendererHealthyTimer);
@@ -164,6 +179,17 @@ function recoverRenderer(window: BrowserWindow): void {
 
 app.whenReady().then(() => {
   app.setAppUserModelId("com.munesoft.gideon");
+  splashController = new SplashController({
+    introDir: mediaDir("intro"), voicesDir: mediaDir("voices"),
+    rotationStatePath: join(app.getPath("userData"), "splash-rotation.json"),
+    preloadPath: join(__dirname, "../preload/index.cjs"),
+    iconPath: iconPath(),
+    loadRenderer: (window, hash) => loadRenderer(window, hash),
+    recordDiagnostic: (name, detail) => traceServiceRef?.record({ category: "agent", name, status: "error", attributes: { detail } }),
+  });
+  splashController.installProtocol();
+  splashController.start();
+  splashController.onComplete(() => maybeShowMainWindow());
   createWindow();
   if (!mainWindow) throw new Error("Gideon window could not be created.");
   database = new GideonDatabase(join(app.getPath("userData"), "gideon.sqlite"));
@@ -200,8 +226,11 @@ app.whenReady().then(() => {
   missionRepositoryRef = missionRepository; workflowRepositoryRef = workflowRepository;
   const settingsRepository = new SettingsRepository(database.connection);
   const traceService = new TraceService(new TraceRepository(database.connection));
+  traceServiceRef = traceService;
   osIntegration = new OsIntegration({
-    getMainWindow: () => mainWindow,
+    // The main window is unreachable for Lens, tray, deep links, and notifications until the
+    // startup splash completes, so nothing can reveal it early.
+    getMainWindow: () => ((splashController?.isComplete ?? true) ? mainWindow : null),
     preloadPath: join(__dirname, "../preload/index.cjs"),
     iconPath: iconPath(),
     artifactRoot: join(app.getPath("userData"), "artifacts"),
@@ -283,6 +312,9 @@ app.on("window-all-closed", () => {
 app.on("will-quit", () => {
   shuttingDown = true;
   mainRecovery.markShuttingDown();
+  splashController?.dispose();
+  splashController = null;
+  traceServiceRef = null;
   osIntegration?.dispose();
   osIntegration = null;
   unregisterIpc?.();

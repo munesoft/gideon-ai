@@ -21,7 +21,7 @@ async function launch(existingProfile?: string): Promise<void> {
   app = await electron.launch({
     args: ["."],
     cwd: projectRoot,
-    env: { ...process.env, GIDEON_USER_DATA: profile, NODE_ENV: "production" },
+    env: { ...process.env, GIDEON_USER_DATA: profile, NODE_ENV: "production", GIDEON_SKIP_SPLASH: "1" },
   });
   page = await app.firstWindow();
   await page.waitForSelector(".gideon-shell", { timeout: 30_000 });

@@ -40,6 +40,7 @@ import {
   setModeInputSchema, sharedWorkspaceSchema, shareWorkspaceInputSchema, syncExportInputSchema, teamStateSchema, workspaceMemberInputSchema,
 } from "@shared/team-contracts";
 import type { CreateAccountInput, CreateRemoteApprovalInput, DeploymentMode, OrgPolicy, SelectiveDeleteInput, WorkspaceMemberInput } from "@shared/team-contracts";
+import { splashDoneSchema, splashMediaSchema, type SplashDoneInput } from "@shared/splash-contracts";
 
 const api: GideonDesktopApi = Object.freeze({
   async getSystemSnapshot() {
@@ -221,6 +222,8 @@ const api: GideonDesktopApi = Object.freeze({
   },
   async selectiveDelete(input: SelectiveDeleteInput) { return Number(await ipcRenderer.invoke(IPC_CHANNELS.dataSelectiveDelete, selectiveDeleteSchema.parse(input))) || 0; },
   async deleteAllLocalData(confirmation: string) { await ipcRenderer.invoke(IPC_CHANNELS.dataDeleteAll, deleteAllDataSchema.parse({ confirmation })); },
+  async getSplashMedia() { return splashMediaSchema.parse(await ipcRenderer.invoke(IPC_CHANNELS.splashMedia)); },
+  async reportSplashDone(reason: SplashDoneInput["reason"]) { await ipcRenderer.invoke(IPC_CHANNELS.splashDone, splashDoneSchema.parse({ reason })); },
   onChatEvent(listener: (event: ChatEvent) => void) {
     const handler = (_event: Electron.IpcRendererEvent, value: unknown) => {
       const parsed = chatEventSchema.safeParse(value);

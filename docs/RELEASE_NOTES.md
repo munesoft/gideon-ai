@@ -22,5 +22,8 @@ Optional local accounts with deployment modes (local-only / personal-sync / team
 ### Windows packaging foundation (Step 6)
 `npm run package` builds the unpacked application and an unsigned per-user NSIS installer with start-menu/desktop shortcuts and an uninstaller that offers to keep or delete local data. The packaged build is smoke-verified by `npm run verify:packaged`. Signing and auto-update follow in Step 8.
 
+### Startup experience (Step 7)
+Every launch begins with the official splash: the `/intro` video and the intro voice start together, followed by exactly one numbered voice per launch in a persisted no-repeat rotation (first launch is always intro → 1; a new randomized cycle begins after all five have played). The main window stays hidden until the experience completes, broken media falls back to instant startup, and the media ships as read-only application resources. Set `GIDEON_SKIP_SPLASH=1` to bypass it in development.
+
 ### Upgrade notes
 Database migrates automatically (schema v9) after creating a checkpointed backup. No manual steps.

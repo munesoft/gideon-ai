@@ -8,6 +8,7 @@ import type {
   Account, AuditEntry, CreateAccountInput, CreateRemoteApprovalInput, DeploymentMode, OrgPolicy, RemoteApproval,
   SelectiveDeleteInput, SharedWorkspace, TeamState, WorkspaceMemberInput,
 } from "./team-contracts";
+import type { SplashDoneInput, SplashMedia } from "./splash-contracts";
 
 export const IPC_CHANNELS = {
   systemSnapshot: "system:get-snapshot",
@@ -57,6 +58,7 @@ export const IPC_CHANNELS = {
   syncExport: "sync:export", syncImport: "sync:import",
   dataExport: "data:export", backupCreate: "backup:create", backupRestore: "backup:restore",
   dataSelectiveDelete: "data:selective-delete", dataDeleteAll: "data:delete-all",
+  splashMedia: "splash:media", splashDone: "splash:done",
 } as const;
 
 export const runtimeStateSchema = z.enum(["ready", "degraded", "unavailable"]);
@@ -331,6 +333,8 @@ export interface GideonDesktopApi {
   restoreEncryptedBackup(passphrase: string): Promise<{ restoredRows: number } | null>;
   selectiveDelete(input: SelectiveDeleteInput): Promise<number>;
   deleteAllLocalData(confirmation: string): Promise<void>;
+  getSplashMedia(): Promise<SplashMedia>;
+  reportSplashDone(reason: SplashDoneInput["reason"]): Promise<void>;
   onChatEvent(listener: (event: ChatEvent) => void): () => void;
   onSystemEvent(listener: (event: SystemEvent) => void): () => void;
 }
