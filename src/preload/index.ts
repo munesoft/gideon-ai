@@ -34,6 +34,12 @@ import type {
   InstallPluginInput, LensActionInput, McpServerActionInput, OsSettings, PluginActionInput,
   SaveMcpServerInput, SystemEvent, TraceEvent,
 } from "@shared/extension-contracts";
+import {
+  accountSchema, auditEntrySchema, createAccountSchema, createRemoteApprovalSchema, deleteAllDataSchema, orgPolicySchema,
+  passphraseInputSchema, remoteApprovalDecisionSchema, remoteApprovalSchema, savePolicyInputSchema, selectiveDeleteSchema,
+  setModeInputSchema, sharedWorkspaceSchema, shareWorkspaceInputSchema, syncExportInputSchema, teamStateSchema, workspaceMemberInputSchema,
+} from "@shared/team-contracts";
+import type { CreateAccountInput, CreateRemoteApprovalInput, DeploymentMode, OrgPolicy, SelectiveDeleteInput, WorkspaceMemberInput } from "@shared/team-contracts";
 
 const api: GideonDesktopApi = Object.freeze({
   async getSystemSnapshot() {
@@ -188,6 +194,33 @@ const api: GideonDesktopApi = Object.freeze({
     return { ...osSettingsSchema.parse(value), activeLensShortcut: typeof value.activeLensShortcut === "string" ? value.activeLensShortcut : null };
   },
   async sendLensAction(input: LensActionInput) { await ipcRenderer.invoke(IPC_CHANNELS.lensAction, lensActionSchema.parse(input)); },
+  async getTeamState() { return teamStateSchema.parse(await ipcRenderer.invoke(IPC_CHANNELS.teamState)); },
+  async setDeploymentMode(mode: DeploymentMode) { return teamStateSchema.parse(await ipcRenderer.invoke(IPC_CHANNELS.teamSetMode, setModeInputSchema.parse({ mode }))); },
+  async createAccount(input: CreateAccountInput) { return accountSchema.parse(await ipcRenderer.invoke(IPC_CHANNELS.teamCreateAccount, createAccountSchema.parse(input))); },
+  async deleteAccount() { await ipcRenderer.invoke(IPC_CHANNELS.teamDeleteAccount); },
+  async saveOrgPolicy(patch: Partial<OrgPolicy>) { return orgPolicySchema.parse(await ipcRenderer.invoke(IPC_CHANNELS.teamSavePolicy, savePolicyInputSchema.parse(patch))); },
+  async shareWorkspace(name: string) { return sharedWorkspaceSchema.parse(await ipcRenderer.invoke(IPC_CHANNELS.teamShareWorkspace, shareWorkspaceInputSchema.parse({ name }))); },
+  async updateWorkspaceMember(input: WorkspaceMemberInput) { return sharedWorkspaceSchema.parse(await ipcRenderer.invoke(IPC_CHANNELS.teamWorkspaceMember, workspaceMemberInputSchema.parse(input))); },
+  async listRemoteApprovals() { return remoteApprovalSchema.array().parse(await ipcRenderer.invoke(IPC_CHANNELS.remoteApprovalsList)); },
+  async createRemoteApproval(input: CreateRemoteApprovalInput) { return remoteApprovalSchema.parse(await ipcRenderer.invoke(IPC_CHANNELS.remoteApprovalCreate, createRemoteApprovalSchema.parse(input))); },
+  async decideRemoteApproval(id: string, decision: "approve" | "deny") { return remoteApprovalSchema.parse(await ipcRenderer.invoke(IPC_CHANNELS.remoteApprovalDecide, remoteApprovalDecisionSchema.parse({ id, decision }))); },
+  async listAudit(limit?: number) { return auditEntrySchema.array().parse(await ipcRenderer.invoke(IPC_CHANNELS.auditList, { limit: limit ?? 200 })); },
+  async exportAudit() { return (await ipcRenderer.invoke(IPC_CHANNELS.auditExport)) === true; },
+  async exportEncryptedSync(passphrase: string, scope: "conversations" | "settings" | "full" = "full") {
+    return (await ipcRenderer.invoke(IPC_CHANNELS.syncExport, syncExportInputSchema.parse({ passphrase, scope }))) === true;
+  },
+  async importEncryptedSync(passphrase: string) {
+    const value: unknown = await ipcRenderer.invoke(IPC_CHANNELS.syncImport, passphraseInputSchema.parse({ passphrase }));
+    return value === null ? null : { restoredRows: Number((value as { restoredRows?: unknown }).restoredRows) || 0 };
+  },
+  async exportAllData() { return (await ipcRenderer.invoke(IPC_CHANNELS.dataExport)) === true; },
+  async createEncryptedBackup(passphrase: string) { return (await ipcRenderer.invoke(IPC_CHANNELS.backupCreate, passphraseInputSchema.parse({ passphrase }))) === true; },
+  async restoreEncryptedBackup(passphrase: string) {
+    const value: unknown = await ipcRenderer.invoke(IPC_CHANNELS.backupRestore, passphraseInputSchema.parse({ passphrase }));
+    return value === null ? null : { restoredRows: Number((value as { restoredRows?: unknown }).restoredRows) || 0 };
+  },
+  async selectiveDelete(input: SelectiveDeleteInput) { return Number(await ipcRenderer.invoke(IPC_CHANNELS.dataSelectiveDelete, selectiveDeleteSchema.parse(input))) || 0; },
+  async deleteAllLocalData(confirmation: string) { await ipcRenderer.invoke(IPC_CHANNELS.dataDeleteAll, deleteAllDataSchema.parse({ confirmation })); },
   onChatEvent(listener: (event: ChatEvent) => void) {
     const handler = (_event: Electron.IpcRendererEvent, value: unknown) => {
       const parsed = chatEventSchema.safeParse(value);

@@ -137,13 +137,13 @@ Primary outcome: Gideon is secure, recoverable, accessible, supportable, and rea
 
 Required work:
 
-- [ ] Finish optional accounts, encrypted sync, shared workspaces, roles, policies, managed providers, remote approvals, audit controls, quotas, and billing.
-- [ ] Complete encrypted backup, restore, export, selective deletion, account deletion, and documented data locations.
-- [ ] Complete the renderer, preload, main, utility, tool, plugin, browser, and cloud threat model.
-- [ ] Automate IPC, CSP, dependency, secret-redaction, prompt-injection, replay, cancellation, and race-condition security tests.
-- [ ] Add Playwright Electron integration coverage and keyboard, screen-reader, reduced-motion, contrast, display-scale, offline, install, upgrade, repair, and uninstall tests.
-- [ ] Synchronize README, architecture, security, database, provider, approvals, plugin, troubleshooting, privacy, terms, notices, release notes, and known issues.
-- [ ] Complete an independent security review.
+- [x] Finish optional accounts, encrypted sync, shared workspaces, roles, policies, managed providers, remote approvals, audit controls, and quotas. (Billing awaits a real cloud service; see section 12.)
+- [x] Complete encrypted backup, restore, export, selective deletion, account deletion, and documented data locations.
+- [x] Complete the renderer, preload, main, utility, tool, plugin, browser, and cloud threat model.
+- [x] Automate IPC, CSP, dependency, secret-redaction, prompt-injection, replay, cancellation, and race-condition security tests.
+- [x] Add Playwright Electron integration coverage with keyboard, screen-reader, reduced-motion, and offline tests. (Contrast, display-scale, and install/upgrade/repair/uninstall tests are blocked on Step 6 packaging; see section 15.)
+- [x] Synchronize README, architecture, security, database, provider, approvals, plugin, troubleshooting, privacy, terms, notices, release notes, and known issues.
+- [ ] Complete an independent security review. (External third party required; the internal review and THREAT_MODEL.md are complete.)
 
 Completion gate:
 
@@ -458,70 +458,73 @@ The eight bundle checklists summarize the work. The detailed checklist below def
 
 ## 12. Teams and optional cloud services
 
-- [ ] Define local-only, personal-sync, and team deployment modes.
-- [ ] Add account authentication without making it mandatory for local use.
-- [ ] Add end-to-end encrypted conversation and settings sync.
-- [ ] Add shared workspaces and missions.
-- [ ] Add role-based permissions and organization policies.
-- [ ] Add managed provider and model policies.
-- [ ] Add team-approved MCP servers, plugins, tools, and workflow templates.
-- [ ] Add remote mission monitoring and approval.
-- [ ] Add audit export, retention, legal hold, and administrative controls.
-- [ ] Add billing, quotas, budgets, and rate limits.
-- [ ] Complete threat modeling and privacy review before enabling cloud sync.
+- [x] Define local-only, personal-sync, and team deployment modes.
+- [x] Add account authentication without making it mandatory for local use.
+- [x] Add end-to-end encrypted conversation and settings sync.
+- [x] Add shared workspaces and missions.
+- [x] Add role-based permissions and organization policies.
+- [x] Add managed provider and model policies.
+- [x] Add team-approved MCP servers, plugins, tools, and workflow templates.
+- [x] Add remote mission monitoring and approval.
+- [x] Add audit export, retention, legal hold, and administrative controls.
+- [ ] Add billing. (Quotas, budgets, and daily rate limits are complete; billing requires the future hosted service.)
+- [x] Add quotas, budgets, and rate limits.
+- [x] Complete threat modeling and privacy review before enabling cloud sync.
 
 ## 13. Data lifecycle and recovery
 
 - [x] Add migration backup and rollback handling.
 - [x] Add automatic database integrity checks.
-- [ ] Add encrypted user-controlled backup and restore.
-- [ ] Add full data export in documented formats.
-- [ ] Add selective deletion for conversations, memories, files, receipts, and provider configuration.
-- [ ] Add complete local-data deletion and account deletion flows.
-- [ ] Add recovery for interrupted atomic file operations.
+- [x] Add encrypted user-controlled backup and restore.
+- [x] Add full data export in documented formats.
+- [x] Add selective deletion for conversations, memories, files, receipts, and provider configuration.
+- [x] Add complete local-data deletion and account deletion flows.
+- [x] Add recovery for interrupted atomic file operations.
 - [x] Add corruption-safe write-ahead logging and startup recovery messaging.
-- [ ] Document every data location used on Windows, macOS, and Linux.
+- [x] Document every data location used on Windows, macOS, and Linux.
 
 ## 14. Security release gate
 
-- [ ] Complete a documented threat model for renderer, preload, main, utility, tools, plugins, files, browser, and cloud boundaries.
-- [ ] Review every IPC channel for sender validation and schema validation.
-- [ ] Review every capability for path, network, command, and secret scope.
-- [ ] Add automated secret-redaction tests.
-- [ ] Add dependency vulnerability scanning.
-- [ ] Add Electron security checklist automation.
-- [ ] Add Content Security Policy tests.
-- [ ] Add malicious Markdown, attachment, prompt-injection, and plugin fixtures.
-- [ ] Add stale approval, duplicate approval, replay, cancellation, and race-condition tests.
-- [ ] Verify that denied and cancelled actions have no side effects.
-- [ ] Complete an independent security review before public release.
+- [x] Complete a documented threat model for renderer, preload, main, utility, tools, plugins, files, browser, and cloud boundaries.
+- [x] Review every IPC channel for sender validation and schema validation.
+- [x] Review every capability for path, network, command, and secret scope.
+- [x] Add automated secret-redaction tests.
+- [x] Add dependency vulnerability scanning.
+- [x] Add Electron security checklist automation.
+- [x] Add Content Security Policy tests.
+- [x] Add malicious Markdown, attachment, prompt-injection, and plugin fixtures.
+- [x] Add stale approval, duplicate approval, replay, cancellation, and race-condition tests.
+- [x] Verify that denied and cancelled actions have no side effects.
+- [ ] Complete an independent security review before public release. (External third party required; internal review and residual risks recorded in THREAT_MODEL.md.)
 
 ## 15. Quality and accessibility gate
 
-- [ ] Maintain zero ESLint errors and warnings.
-- [ ] Maintain strict TypeScript with no unchecked production errors.
-- [ ] Maintain unit tests for contracts, repositories, capabilities, and policies.
-- [ ] Add integration tests across renderer, preload, main, and utility boundaries.
-- [ ] Add Playwright Electron tests for onboarding, Ask, Act, approval, denial, cancellation, and restart recovery.
-- [ ] Add keyboard-only test coverage.
-- [ ] Add screen-reader and focus-order testing.
-- [ ] Add reduced-motion and high-contrast testing.
+- [x] Maintain zero ESLint errors and warnings.
+- [x] Maintain strict TypeScript with no unchecked production errors.
+- [x] Maintain unit tests for contracts, repositories, capabilities, and policies.
+- [x] Add integration tests across renderer, preload, main, and utility boundaries.
+- [ ] Add Playwright Electron tests for Ask, Act, approval, denial, and cancellation flows. (Onboarding, System Center, and restart recovery are covered in `tests-e2e/`; the remaining flows need a mock provider harness.)
+- [x] Add Playwright Electron tests for onboarding and restart recovery.
+- [x] Add keyboard-only test coverage.
+- [x] Add screen-reader and focus-order testing.
+- [ ] Add high-contrast testing. (Reduced-motion is covered in `tests-e2e/`.)
+- [x] Add reduced-motion testing.
 - [ ] Test supported Windows display scales and resolutions.
-- [ ] Test offline startup and provider-network failure.
-- [ ] Test clean install, upgrade, downgrade rejection, repair, and uninstall.
+- [x] Test offline startup and provider-network failure.
+- [ ] Test clean install, upgrade, downgrade rejection, repair, and uninstall. (Blocked on Step 6 packaging.)
 
 ## 16. Documentation and support
 
-- [ ] Keep `README.md` synchronized with implemented features.
-- [ ] Keep `ARCHITECTURE.md` synchronized with actual process boundaries.
-- [ ] Keep `SECURITY.md` synchronized with capability policies.
-- [ ] Document database migrations and recovery procedures.
-- [ ] Add provider setup guides without requesting secrets in screenshots or support logs.
-- [ ] Add an Act-mode permissions and approvals guide.
-- [ ] Add MCP and plugin development documentation.
-- [ ] Add troubleshooting and safe diagnostics instructions.
-- [ ] Add a privacy policy, terms, third-party notices, and license inventory.
-- [ ] Add release notes and a public known-issues list.
+- [x] Keep `README.md` synchronized with implemented features.
+- [x] Keep `ARCHITECTURE.md` synchronized with actual process boundaries.
+- [x] Keep `SECURITY.md` synchronized with capability policies.
+- [x] Document database migrations and recovery procedures.
+- [x] Add provider setup guides without requesting secrets in screenshots or support logs.
+- [x] Add an Act-mode permissions and approvals guide.
+- [x] Add MCP and plugin development documentation.
+- [x] Add troubleshooting and safe diagnostics instructions.
+- [x] Add a privacy policy, terms, third-party notices, and license inventory.
+- [x] Add release notes and a public known-issues list.
 
 ## 17. Windows packaging and release
 

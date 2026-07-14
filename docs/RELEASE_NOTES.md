@@ -1,0 +1,23 @@
+# Release notes
+
+## 0.1.0 (unreleased — development preview)
+
+First feature-complete development build of the Gideon desktop core. Not yet packaged or signed; see [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
+### Ask
+Multi-provider chat (OpenAI, Claude, Gemini, Mistral, OpenRouter, Ollama) with encrypted credentials, pre-save connection testing, model discovery, routing with fallback and circuit breakers, local-only mode, streaming, safe Markdown, attachments, voice controls, searchable/branchable/exportable conversations, and temporary chats.
+
+### Act
+Explicitly granted, revocable workspace scopes; previewed and revision-bound approvals for every mutation; automatic backups with undo; development command presets; safe Git inspection with approved add/commit and typed-confirmation push; allowlisted sandboxed browser workflows; durable redacted receipts for everything.
+
+### Missions, Automate, Memory
+Dependency-aware mission plans with budgets, checkpoints, branching, replay, and final reports; a visual automation editor with manual/scheduled/folder/webhook triggers, dry runs, and versioned import/export; consent-aware local memory with semantic search and visible context budgets.
+
+### Ecosystem (Step 4)
+MCP servers with scoped, approval-gated enablement and tool discovery; signed declarative plugins with rollback and crash isolation; curated Skill Dock; local observability (traces, latency/token/cost summaries, quality evaluation, secret-free diagnostics export); Gideon Lens global shortcut, tray, notifications, deep links, jump lists, graceful shutdown.
+
+### Production hardening (Step 5)
+Optional local accounts with deployment modes (local-only / personal-sync / team); end-to-end encrypted sync envelopes and backups (AES-256-GCM, scrypt, passphrase never stored); shared workspaces with role enforcement; managed provider policies, daily quotas, remote approvals, audit log with retention and legal hold; full documented data export, selective deletion, complete local deletion, interrupted-write recovery; threat model and automated security gate tests; documentation set (providers, approvals, extensions, data, privacy, terms, notices, troubleshooting).
+
+### Upgrade notes
+Database migrates automatically (schema v9) after creating a checkpointed backup. No manual steps.

@@ -8,6 +8,9 @@ import { registerMissionIpc } from "./ipc/register-mission-ipc";
 import { registerExtensionIpc } from "./ipc/register-extension-ipc";
 import { MemoryRepository, MissionRepository, WorkflowRepository } from "./data/mission-repositories";
 import { McpServerRepository, PluginKeyRepository, PluginRepository, SettingsRepository, TraceRepository } from "./data/extension-repositories";
+import { cleanupInterruptedAtomicWrites, LifecycleService } from "./data/lifecycle-service";
+import { registerTeamIpc } from "./ipc/register-team-ipc";
+import { TeamService } from "./teams/team-service";
 import { WorkflowTriggerEngine } from "./capabilities/workflow-triggers";
 import { AgentRuntimeClient } from "./runtime/agent-runtime-client";
 import { RestartPolicy } from "./runtime/recovery-policy";
@@ -38,6 +41,9 @@ let osIntegration: OsIntegration | null = null;
 const iconPath = (): string => app.isPackaged
   ? join(process.resourcesPath, "icon.png")
   : join(__dirname, "../../resources/icons/icon-256.png");
+
+// Integration tests isolate their profile; production always uses the default userData path.
+if (process.env.GIDEON_USER_DATA) app.setPath("userData", process.env.GIDEON_USER_DATA);
 
 const singleInstance = app.requestSingleInstanceLock();
 if (!singleInstance) app.quit();
@@ -162,6 +168,13 @@ app.whenReady().then(() => {
   if (!mainWindow) throw new Error("Gideon window could not be created.");
   database = new GideonDatabase(join(app.getPath("userData"), "gideon.sqlite"));
   const workspaceScopeRepository=new WorkspaceScopeRepository(database.connection);
+  const vault = new SecretVault(join(app.getPath("userData"), "secrets.vault.json"));
+  const teamService = new TeamService(database.connection);
+  const lifecycleService = new LifecycleService(database.connection);
+  const workspaceRecoveryRoot = join(app.getPath("userData"), "workspace-recovery");
+  const browserArtifactRoot = join(app.getPath("userData"), "artifacts");
+  // Recover from interrupted atomic writes left behind by a crash before repositories are used.
+  cleanupInterruptedAtomicWrites([app.getPath("userData"), workspaceRecoveryRoot]);
   const unregisterSystem = registerSystemIpc(database.startupStatus);
   const unregisterApp = registerAppIpc({
     window: mainWindow,
@@ -170,10 +183,18 @@ app.whenReady().then(() => {
     messages: new MessageRepository(database.connection),
     receipts: new ActionReceiptRepository(database.connection),
     workspaceScopes: workspaceScopeRepository,
-    vault: new SecretVault(join(app.getPath("userData"), "secrets.vault.json")),
-    workspaceRecoveryRoot: join(app.getPath("userData"), "workspace-recovery"),
-    browserArtifactRoot: join(app.getPath("userData"), "artifacts"),
+    vault,
+    workspaceRecoveryRoot,
+    browserArtifactRoot,
     runtime,
+    guards: {
+      beforeChat: () => teamService.assertWithinQuota("request"),
+      onProviderSave: (provider) => teamService.assertProviderAllowed(provider),
+    },
+  });
+  const unregisterTeam = registerTeamIpc({
+    window: mainWindow, team: teamService, lifecycle: lifecycleService, vault,
+    recoveryRoots: [workspaceRecoveryRoot, browserArtifactRoot],
   });
   const missionRepository=new MissionRepository(database.connection),workflowRepository=new WorkflowRepository(database.connection),memoryRepository=new MemoryRepository(database.connection);
   missionRepositoryRef = missionRepository; workflowRepositoryRef = workflowRepository;
@@ -207,17 +228,24 @@ app.whenReady().then(() => {
     }
     else if (event.type === "failed") { requestStarts.delete(event.requestId); traceService.record({ category: "model", name: "response", status: "error", attributes: { requestId: event.requestId, error: event.error } }); }
     else if (event.type === "provider_fallback") traceService.record({ category: "model", name: "fallback", attributes: { provider: event.provider, model: event.model } });
-    else if (event.type === "usage_report") traceService.recordUsage({ provider: event.provider, model: event.model, inputTokens: event.inputTokens, outputTokens: event.outputTokens, estimatedCostUsd: event.estimatedCostUsd });
-    else if (event.type === "tool_completed") traceService.record({ category: "tool", name: event.receipt.toolName, status: event.receipt.status === "completed" ? "ok" : "error", attributes: { risk: event.receipt.risk, status: event.receipt.status }, durationMs: event.receipt.durationMs ?? null });
+    else if (event.type === "usage_report") {
+      traceService.recordUsage({ provider: event.provider, model: event.model, inputTokens: event.inputTokens, outputTokens: event.outputTokens, estimatedCostUsd: event.estimatedCostUsd });
+      teamService.recordUsage(event.inputTokens + event.outputTokens, event.estimatedCostUsd);
+    }
+    else if (event.type === "tool_completed") {
+      traceService.record({ category: "tool", name: event.receipt.toolName, status: event.receipt.status === "completed" ? "ok" : "error", attributes: { risk: event.receipt.risk, status: event.receipt.status }, durationMs: event.receipt.durationMs ?? null });
+      if (event.receipt.risk !== "low") teamService.audit("approval", `tool-${event.receipt.status}`, `${event.receipt.toolName}: ${event.receipt.summary}`);
+    }
   });
   const refreshWorkflowTriggers=()=>workflowTriggers.start(workflowRepository.list(),(workflow,input)=>{const run=workflowRepository.createRun(workflow.id,true,input);workflowRepository.finishRun(run.id,"dry-run",[`Unattended ${String(input.trigger)} trigger validated; side effects await foreground approval.`],{trigger:input.trigger});},workspaceScopeRepository.list().map(scope=>scope.path));
   const unregisterMission = registerMissionIpc(mainWindow,missionRepository,workflowRepository,memoryRepository,refreshWorkflowTriggers,{
     onMission: (status, report) => { traceService.record({ category: "workflow", name: "mission", status: status === "failed" ? "error" : "ok", attributes: { status } }); osIntegration?.notifyMissionUpdate(status, report); },
     onWorkflowRun: (status, workflowName) => { traceService.record({ category: "workflow", name: "run", status: status === "failed" ? "error" : "ok", attributes: { status, workflow: workflowName } }); osIntegration?.notify(status === "completed" ? "Automation completed" : "Automation failed", workflowName); },
+    beforeMissionCreate: () => { teamService.assertWithinQuota("mission"); teamService.recordUsage(0, 0, 1); },
   });
   refreshWorkflowTriggers();
   runtime.start();
-  unregisterIpc = () => { unregisterSystem(); unregisterApp(); unregisterMission(); unregisterExtension(); setChatEventObserver(null); };
+  unregisterIpc = () => { unregisterSystem(); unregisterApp(); unregisterMission(); unregisterExtension(); unregisterTeam(); setChatEventObserver(null); };
   osIntegration.handleArgv(process.argv.slice(1));
 
   app.on("activate", () => {

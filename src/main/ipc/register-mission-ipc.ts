@@ -4,12 +4,12 @@ import { createMissionSchema, memorySearchSchema, missionCommandSchema, missionS
 import { MissionRepository, WorkflowRepository, MemoryRepository } from "../data/mission-repositories";
 import { buildFrameworkWorkflow, executeFrameworkWorkflow } from "../capabilities/framework-workflow";
 
-export type MissionIpcObservers={onMission?:(status:string,report:string|null)=>void;onWorkflowRun?:(status:string,workflowName:string)=>void};
+export type MissionIpcObservers={onMission?:(status:string,report:string|null)=>void;onWorkflowRun?:(status:string,workflowName:string)=>void;beforeMissionCreate?:()=>void};
 export function registerMissionIpc(window:BrowserWindow,missions:MissionRepository,workflows:WorkflowRepository,memories:MemoryRepository,onWorkflowsChanged:()=>void=()=>{},observers:MissionIpcObservers={}):()=>void{
   const channels=[IPC_CHANNELS.missionsList,IPC_CHANNELS.missionCreate,IPC_CHANNELS.missionCommand,IPC_CHANNELS.missionPlanUpdate,IPC_CHANNELS.workflowsList,IPC_CHANNELS.workflowSave,IPC_CHANNELS.workflowRun,IPC_CHANNELS.workflowRunsList,IPC_CHANNELS.workflowExport,IPC_CHANNELS.workflowImport,IPC_CHANNELS.memoriesList,IPC_CHANNELS.memorySave,IPC_CHANNELS.memoryDelete,IPC_CHANNELS.memorySearch,IPC_CHANNELS.memoryUpdate,IPC_CHANNELS.memoryExport];
   const trusted=(event:IpcMainInvokeEvent):void=>{if(event.sender.id!==window.webContents.id)throw new Error("Untrusted IPC sender.");};
   ipcMain.handle(IPC_CHANNELS.missionsList,(e)=>{trusted(e);return missions.list();});
-  ipcMain.handle(IPC_CHANNELS.missionCreate,(e,v:unknown)=>{trusted(e);const input=createMissionSchema.parse(v);validateParallelScopes(input.steps);return missions.create(input);});
+  ipcMain.handle(IPC_CHANNELS.missionCreate,(e,v:unknown)=>{trusted(e);const input=createMissionSchema.parse(v);observers.beforeMissionCreate?.();validateParallelScopes(input.steps);return missions.create(input);});
   ipcMain.handle(IPC_CHANNELS.missionCommand,(e,v:unknown)=>{trusted(e);const input=missionCommandSchema.parse(v);const mission=missions.command(input.missionId,input.action,input.stepId,input.checkpointSequence,input.artifact,input.output);try{observers.onMission?.(mission.status,mission.report);}catch{/* Observers never affect mission commands. */}return mission;});
   ipcMain.handle(IPC_CHANNELS.missionPlanUpdate,(e,v:unknown)=>{trusted(e);const input=v as {missionId:unknown;steps:unknown};return missions.updatePlan(String(input.missionId),missionStepSchema.array().parse(input.steps));});
   ipcMain.handle(IPC_CHANNELS.workflowsList,(e)=>{trusted(e);return workflows.list();});

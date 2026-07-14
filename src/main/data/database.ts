@@ -81,6 +81,15 @@ const migrations = [{ version: 1, sql: `
   CREATE INDEX trace_events_created ON trace_events(created_at DESC);
   CREATE INDEX trace_events_category ON trace_events(category, created_at DESC);
   CREATE TABLE app_settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;
+` }, { version: 9, sql: `
+  CREATE TABLE accounts (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL, key_salt TEXT NOT NULL, key_verifier TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;
+  CREATE TABLE org_policy (id INTEGER PRIMARY KEY CHECK (id = 1), policy_json TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;
+  CREATE TABLE shared_workspaces (id TEXT PRIMARY KEY, name TEXT NOT NULL, owner_email TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) STRICT;
+  CREATE TABLE shared_workspace_members (workspace_id TEXT NOT NULL REFERENCES shared_workspaces(id) ON DELETE CASCADE, email TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'member', 'viewer')), PRIMARY KEY (workspace_id, email)) STRICT;
+  CREATE TABLE remote_approvals (id TEXT PRIMARY KEY, mission_id TEXT, summary TEXT NOT NULL, risk TEXT NOT NULL CHECK (risk IN ('medium', 'high')), state TEXT NOT NULL CHECK (state IN ('pending', 'approved', 'denied', 'expired')), requested_at TEXT NOT NULL, decided_at TEXT, expires_at TEXT NOT NULL) STRICT;
+  CREATE TABLE audit_log (id TEXT PRIMARY KEY, category TEXT NOT NULL CHECK (category IN ('approval', 'deletion', 'policy', 'account', 'data', 'extension')), action TEXT NOT NULL, detail TEXT NOT NULL, actor_email TEXT, created_at TEXT NOT NULL) STRICT;
+  CREATE INDEX audit_log_created ON audit_log(created_at DESC);
+  CREATE TABLE quota_usage (day TEXT PRIMARY KEY, tokens INTEGER NOT NULL CHECK (tokens >= 0), cost_usd REAL NOT NULL CHECK (cost_usd >= 0), missions INTEGER NOT NULL CHECK (missions >= 0)) STRICT;
 ` }] as const;
 
 export class GideonDatabase {

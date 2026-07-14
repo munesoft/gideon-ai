@@ -49,6 +49,8 @@ type Dependencies = {
   runtime: AgentRuntimeClient;
   workspaceRecoveryRoot: string;
   browserArtifactRoot: string;
+  // Step 5 organization guards: optional policy and quota checks that can only restrict actions.
+  guards?: { beforeChat?: () => void; onProviderSave?: (provider: ProviderName) => void };
 };
 
 export function registerAppIpc(dependencies: Dependencies): () => void {
@@ -80,6 +82,7 @@ export function registerAppIpc(dependencies: Dependencies): () => void {
   ipcMain.handle(IPC_CHANNELS.providerSave, async (event, value: unknown) => {
     trusted(event);
     const input = saveProviderInputSchema.parse(value);
+    dependencies.guards?.onProviderSave?.(input.provider);
     const existing = providers.getActive();
     const reference = input.apiKey ? `provider:${randomUUID()}` : existing?.provider === input.provider ? existing.credentialRef : undefined;
     if (!reference) throw new Error("An API key is required for the first provider configuration.");
@@ -244,6 +247,7 @@ export function registerAppIpc(dependencies: Dependencies): () => void {
   ipcMain.handle(IPC_CHANNELS.chatStart, (event, value: unknown) => {
     trusted(event);
     const input = startChatInputSchema.parse(value);
+    dependencies.guards?.beforeChat?.();
     if (!conversations.get(input.conversationId)) throw new Error("Conversation not found.");
     if (input.mode === "act" && !activeWorkspace) throw new Error("Choose a workspace before using Act mode.");
     const provider = selectProvider(providers.list());

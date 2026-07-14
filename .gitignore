@@ -10,3 +10,5 @@ Thumbs.db
 *.sqlite-shm
 *.sqlite-wal
 *.tsbuildinfo
+test-results/
+playwright-report/

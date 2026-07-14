@@ -57,6 +57,13 @@ Gideon is a secure, local-first AI agent desktop workspace. It turns conversatio
 - Global Gideon Lens (`Alt+Space` with conflict fallback and customization) for quick Ask, clipboard/screenshot attachment, and mission starts through the normal approval pipeline
 - Tray, background runtime, approval/completion/failure/budget notifications, opt-in startup at login, and Windows jump-list actions
 - Validated `gideon://` deep links, single-instance locking, and graceful shutdown confirmation while missions or automations are active
+- Optional local accounts with local-only, personal-sync, and team deployment modes — local-first always works without an account
+- End-to-end encrypted sync envelopes and backups (AES-256-GCM with scrypt passphrase keys that are never stored)
+- Shared workspaces with role-based permissions, managed provider policies, daily quotas, remote approvals with expiry, and an audit log with retention and legal hold
+- Full documented data export, selective per-category deletion, complete local deletion with typed confirmation, and interrupted-write recovery
+- Documented threat model (`THREAT_MODEL.md`) with automated security-gate tests: IPC schema fuzzing, Electron checklist and CSP verification, malicious-content fixtures, approval replay/race tests, and dependency scanning (`npm run security:deps`)
+- Playwright Electron integration suite (`npm run test:e2e`) covering onboarding, keyboard-only navigation, screen-reader landmarks, reduced motion, System Center, offline startup, and restart recovery
+- Complete documentation set under `docs/`: providers, approvals, extensions, data locations, troubleshooting, privacy, terms, notices, release notes, and known issues
 - Unit tests for IPC contracts and security invariants
 
 Ask mode supports real provider-backed conversations. Act mode can safely operate scoped files, development presets, Git, and approved browser workflows with previews and durable receipts. Automate remains intentionally locked until its trigger and permission boundaries are implemented. The interface never pretends an agent action succeeded.

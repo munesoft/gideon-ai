@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import type {
   McpServer, ObservabilitySummary, OsSettings, PluginRecord, SkillDockEntry, TraceEvent,
 } from "@shared/extension-contracts";
+import type { RemoteApproval, SelectiveDeleteInput, TeamState } from "@shared/team-contracts";
 
-type SystemTab = "skills" | "extensions" | "observability" | "system";
+type SystemTab = "skills" | "extensions" | "observability" | "teams" | "data" | "system";
 type OsSettingsView = OsSettings & { activeLensShortcut: string | null };
 
 function messageFrom(value: unknown): string { return value instanceof Error ? value.message : "An unexpected Gideon error occurred."; }
@@ -20,9 +21,16 @@ export function SystemCenter({ onClose }: { onClose: () => void }) {
   const [summary, setSummary] = useState<ObservabilitySummary | null>(null);
   const [traces, setTraces] = useState<TraceEvent[]>([]);
   const [settings, setSettings] = useState<OsSettingsView | null>(null);
+  const [team, setTeam] = useState<TeamState | null>(null);
+  const [remoteApprovals, setRemoteApprovals] = useState<RemoteApproval[]>([]);
   const [pluginFile, setPluginFile] = useState("");
   const [keyName, setKeyName] = useState("");
   const [keyValue, setKeyValue] = useState("");
+  const [accountEmail, setAccountEmail] = useState("");
+  const [accountName, setAccountName] = useState("");
+  const [passphrase, setPassphrase] = useState("");
+  const [dataPassphrase, setDataPassphrase] = useState("");
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,9 +38,11 @@ export function SystemCenter({ onClose }: { onClose: () => void }) {
     void Promise.all([
       window.gideon.listSkills(), window.gideon.listMcpServers(), window.gideon.listPlugins(),
       window.gideon.getObservabilitySummary(), window.gideon.listTraces(40), window.gideon.getOsSettings(),
-    ]).then(([dockSkills, mcpServers, installedPlugins, observability, recentTraces, osSettings]) => {
+      window.gideon.getTeamState(), window.gideon.listRemoteApprovals(),
+    ]).then(([dockSkills, mcpServers, installedPlugins, observability, recentTraces, osSettings, teamState, approvals]) => {
       setSkills(dockSkills); setServers(mcpServers); setPlugins(installedPlugins);
       setSummary(observability); setTraces(recentTraces); setSettings(osSettings);
+      setTeam(teamState); setRemoteApprovals(approvals);
     }).catch((reason: unknown) => setError(messageFrom(reason)));
   };
 
@@ -58,7 +68,8 @@ export function SystemCenter({ onClose }: { onClose: () => void }) {
 
   const tabs: Array<{ id: SystemTab; label: string }> = [
     { id: "skills", label: "Skill Dock" }, { id: "extensions", label: "Extensions" },
-    { id: "observability", label: "Observability" }, { id: "system", label: "System" },
+    { id: "observability", label: "Observability" }, { id: "teams", label: "Teams" },
+    { id: "data", label: "Data" }, { id: "system", label: "System" },
   ];
 
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -159,6 +170,90 @@ export function SystemCenter({ onClose }: { onClose: () => void }) {
         <div className="system-row__actions">
           <button type="button" onClick={() => void act(() => window.gideon.exportDiagnostics(), "Diagnostics exported without secrets or private content.")}>Export diagnostics</button>
         </div>
+      </div>}
+
+      {tab === "teams" && team && <div className="system-center__body" role="tabpanel" aria-label="Teams and deployment">
+        <p className="system-center__lede">Gideon is local-first: every deployment mode works without a cloud service, and team features can only tighten local security. Sync envelopes are end-to-end encrypted with your passphrase before they leave this app.</p>
+        <label>Deployment mode<span className="system-install__pair">
+          {(["local-only", "personal-sync", "team"] as const).map((mode) => <button key={mode} type="button" aria-pressed={team.mode === mode}
+            className={team.mode === mode ? "theme-option theme-option--active" : "theme-option"}
+            onClick={() => void act(() => window.gideon.setDeploymentMode(mode), `Deployment mode set to ${mode}.`)}>{mode}</button>)}
+        </span></label>
+        {team.account
+          ? <article className="system-row"><div><strong>{team.account.displayName}</strong><small>{team.account.email}</small><p>The account passphrase derives the end-to-end sync encryption key. It is never stored.</p></div>
+            <button type="button" className="danger-action" onClick={() => void act(() => window.gideon.deleteAccount(), "Account deleted. Gideon returned to local-only mode.")}>Delete account</button></article>
+          : <details className="system-install" open={false}><summary>Create an optional account (required only for sync and team modes)</summary>
+            <label>Email<input value={accountEmail} onChange={(event) => setAccountEmail(event.target.value)} type="email" maxLength={200} /></label>
+            <label>Display name<input value={accountName} onChange={(event) => setAccountName(event.target.value)} maxLength={120} /></label>
+            <label>Sync passphrase (10+ characters, never stored)<input value={passphrase} onChange={(event) => setPassphrase(event.target.value)} type="password" maxLength={200} /></label>
+            <button type="button" disabled={!accountEmail.trim() || !accountName.trim() || passphrase.length < 10}
+              onClick={() => void act(async () => { await window.gideon.createAccount({ email: accountEmail.trim(), displayName: accountName.trim(), passphrase }); setPassphrase(""); }, "Local account created.")}>Create account</button>
+          </details>}
+        <h3>Organization policy</h3>
+        <label className="checkbox-row"><input type="checkbox" checked={team.policy.localOnlyEnforced} onChange={(event) => void act(() => window.gideon.saveOrgPolicy({ localOnlyEnforced: event.target.checked }), "Policy updated.")} /> Enforce local-only providers</label>
+        <label className="checkbox-row"><input type="checkbox" checked={team.policy.legalHold} onChange={(event) => void act(() => window.gideon.saveOrgPolicy({ legalHold: event.target.checked }), "Policy updated.")} /> Legal hold (blocks data deletion and audit purging)</label>
+        <label>Allowed providers (comma separated, empty allows all)<input defaultValue={team.policy.allowedProviders.join(", ")} maxLength={200}
+          onBlur={(event) => void act(() => window.gideon.saveOrgPolicy({ allowedProviders: event.target.value.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 20) }), "Managed provider policy updated.")} /></label>
+        <label>Daily quotas (0 = unlimited)<span className="system-install__pair">
+          <input type="number" min={0} defaultValue={team.policy.quotas.tokensPerDay} aria-label="Tokens per day" onBlur={(event) => void act(() => window.gideon.saveOrgPolicy({ quotas: { ...team.policy.quotas, tokensPerDay: Math.max(0, Number(event.target.value) || 0) } }), "Quotas updated.")} />
+          <input type="number" min={0} step="0.01" defaultValue={team.policy.quotas.costUsdPerDay} aria-label="Cost USD per day" onBlur={(event) => void act(() => window.gideon.saveOrgPolicy({ quotas: { ...team.policy.quotas, costUsdPerDay: Math.max(0, Number(event.target.value) || 0) } }), "Quotas updated.")} />
+          <input type="number" min={0} defaultValue={team.policy.quotas.missionsPerDay} aria-label="Missions per day" onBlur={(event) => void act(() => window.gideon.saveOrgPolicy({ quotas: { ...team.policy.quotas, missionsPerDay: Math.max(0, Number(event.target.value) || 0) } }), "Quotas updated.")} />
+          <small>Used today: {team.quotaUsage.tokens} tokens · ${team.quotaUsage.costUsd.toFixed(4)} · {team.quotaUsage.missions} missions</small>
+        </span></label>
+        {team.mode === "team" && <>
+          <h3>Shared workspaces</h3>
+          {team.sharedWorkspaces.map((workspace) => <article key={workspace.id} className="system-row"><div><strong>{workspace.name}</strong><small>{workspace.members.map((member) => `${member.email} (${member.role})`).join(", ")}</small></div></article>)}
+          <div className="system-row__actions"><button type="button" onClick={() => { const name = window.prompt("Shared workspace name"); if (name?.trim()) void act(() => window.gideon.shareWorkspace(name.trim()), "Shared workspace created."); }}>Create shared workspace</button></div>
+        </>}
+        <h3>Remote approvals</h3>
+        {!remoteApprovals.length && <p className="system-center__lede">Approval requests raised for remote review will appear here with an expiry.</p>}
+        {remoteApprovals.slice(0, 6).map((approval) => <article key={approval.id} className="system-row">
+          <div><strong>{approval.summary}</strong><small>{approval.risk} risk · {approval.state} · expires {new Date(approval.expiresAt).toLocaleString()}</small></div>
+          {approval.state === "pending" && <span className="system-row__actions">
+            <button type="button" onClick={() => void act(() => window.gideon.decideRemoteApproval(approval.id, "approve"), "Remote approval granted.")}>Approve</button>
+            <button type="button" className="danger-action" onClick={() => void act(() => window.gideon.decideRemoteApproval(approval.id, "deny"), "Remote approval denied.")}>Deny</button>
+          </span>}
+        </article>)}
+        <div className="system-row__actions">
+          <button type="button" onClick={() => void act(() => window.gideon.exportAudit(), "Audit log exported.")}>Export audit log</button>
+        </div>
+      </div>}
+
+      {tab === "data" && <div className="system-center__body" role="tabpanel" aria-label="Data lifecycle">
+        <p className="system-center__lede">All Gideon data lives on this device. Exports use the documented gideon-data-export format; backups and sync envelopes are AES-256-GCM encrypted with a passphrase-derived key. Provider credentials never leave OS-encrypted storage.</p>
+        <div className="system-row__actions">
+          <button type="button" onClick={() => void act(() => window.gideon.exportAllData(), "Full data export saved.")}>Export all data (JSON)</button>
+        </div>
+        <h3>Encrypted backup</h3>
+        <label>Backup passphrase (10+ characters)<span className="system-install__pair">
+          <input value={dataPassphrase} onChange={(event) => setDataPassphrase(event.target.value)} type="password" maxLength={200} aria-label="Backup passphrase" />
+          <button type="button" disabled={dataPassphrase.length < 10} onClick={() => void act(() => window.gideon.createEncryptedBackup(dataPassphrase), "Encrypted backup created.")}>Create backup</button>
+          <button type="button" disabled={dataPassphrase.length < 10} onClick={() => void act(async () => {
+            const result = await window.gideon.restoreEncryptedBackup(dataPassphrase);
+            if (result) window.location.reload();
+          }, "Backup restored.")}>Restore backup</button>
+        </span></label>
+        {team?.account && <><h3>Encrypted personal sync</h3>
+          <div className="system-row__actions">
+            <button type="button" disabled={dataPassphrase.length < 10} onClick={() => void act(() => window.gideon.exportEncryptedSync(dataPassphrase, "full"), "Encrypted sync envelope exported.")}>Export sync envelope</button>
+            <button type="button" disabled={dataPassphrase.length < 10} onClick={() => void act(async () => {
+              const result = await window.gideon.importEncryptedSync(dataPassphrase);
+              if (result) window.location.reload();
+            }, "Sync envelope imported.")}>Import sync envelope</button>
+            <small className="system-row__scopes">Uses the account passphrase entered above.</small>
+          </div></>}
+        <h3>Selective deletion</h3>
+        <div className="system-row__actions">
+          {(["conversations", "missions", "workflows", "memories", "receipts", "traces", "providers", "extensions"] as SelectiveDeleteInput["category"][]).map((category) => <button key={category} type="button" className="danger-action"
+            onClick={() => { if (window.confirm(`Permanently delete every item in the ${category} category?`)) void act(() => window.gideon.selectiveDelete({ category }), `Deleted the ${category} category.`); }}>Delete {category}</button>)}
+        </div>
+        <h3>Delete everything</h3>
+        <label>Type <strong>DELETE ALL GIDEON DATA</strong> to enable<span className="system-install__pair">
+          <input value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} autoComplete="off" spellCheck={false} aria-label="Deletion confirmation phrase" />
+          <button type="button" className="danger-action" disabled={deleteConfirmation !== "DELETE ALL GIDEON DATA"}
+            onClick={() => void act(async () => { await window.gideon.deleteAllLocalData(deleteConfirmation); window.location.reload(); }, "All local data deleted.")}>Delete all local data</button>
+        </span></label>
+        <p className="system-center__lede">Deletes every conversation, mission, workflow, memory, receipt, trace, extension, account record, and encrypted credential on this device, plus recovery artifacts. Blocked while a legal hold is active.</p>
       </div>}
 
       {tab === "system" && settings && <div className="system-center__body" role="tabpanel" aria-label="System integration">

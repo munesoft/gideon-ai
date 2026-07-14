@@ -18,6 +18,13 @@ export class SecretVault {
     if (!safeStorage.isEncryptionAvailable()) throw new Error("Operating-system credential encryption is unavailable.");
     return safeStorage.decryptString(Buffer.from(encrypted, "base64"));
   }
+  delete(reference: string): void {
+    const vault = this.read();
+    if (reference in vault) { delete vault[reference]; this.write(vault); }
+  }
+  clear(): void {
+    this.write({});
+  }
   private read(): VaultData {
     try {
       const value: unknown = JSON.parse(readFileSync(this.path, "utf8"));

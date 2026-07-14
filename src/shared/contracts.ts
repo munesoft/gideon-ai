@@ -4,6 +4,10 @@ import type {
   InstallPluginInput, LensActionInput, McpServer, McpServerActionInput, ObservabilitySummary, OsSettings,
   PluginActionInput, PluginKey, PluginRecord, SaveMcpServerInput, SkillDockEntry, SystemEvent, TraceEvent,
 } from "./extension-contracts";
+import type {
+  Account, AuditEntry, CreateAccountInput, CreateRemoteApprovalInput, DeploymentMode, OrgPolicy, RemoteApproval,
+  SelectiveDeleteInput, SharedWorkspace, TeamState, WorkspaceMemberInput,
+} from "./team-contracts";
 
 export const IPC_CHANNELS = {
   systemSnapshot: "system:get-snapshot",
@@ -46,6 +50,13 @@ export const IPC_CHANNELS = {
   tracesList: "traces:list", observabilitySummary: "observability:summary", diagnosticsExport: "diagnostics:export",
   osSettingsGet: "os-settings:get", osSettingsSave: "os-settings:save",
   lensAction: "lens:action", systemEvent: "system:event",
+  teamState: "team:state", teamSetMode: "team:set-mode", teamCreateAccount: "team:create-account", teamDeleteAccount: "team:delete-account",
+  teamSavePolicy: "team:save-policy", teamShareWorkspace: "team:share-workspace", teamWorkspaceMember: "team:workspace-member",
+  remoteApprovalsList: "remote-approvals:list", remoteApprovalCreate: "remote-approval:create", remoteApprovalDecide: "remote-approval:decide",
+  auditList: "audit:list", auditExport: "audit:export",
+  syncExport: "sync:export", syncImport: "sync:import",
+  dataExport: "data:export", backupCreate: "backup:create", backupRestore: "backup:restore",
+  dataSelectiveDelete: "data:selective-delete", dataDeleteAll: "data:delete-all",
 } as const;
 
 export const runtimeStateSchema = z.enum(["ready", "degraded", "unavailable"]);
@@ -301,6 +312,25 @@ export interface GideonDesktopApi {
   getOsSettings(): Promise<OsSettings & { activeLensShortcut: string | null }>;
   saveOsSettings(patch: Partial<OsSettings>): Promise<OsSettings & { activeLensShortcut: string | null }>;
   sendLensAction(input: LensActionInput): Promise<void>;
+  getTeamState(): Promise<TeamState>;
+  setDeploymentMode(mode: DeploymentMode): Promise<TeamState>;
+  createAccount(input: CreateAccountInput): Promise<Account>;
+  deleteAccount(): Promise<void>;
+  saveOrgPolicy(patch: Partial<OrgPolicy>): Promise<OrgPolicy>;
+  shareWorkspace(name: string): Promise<SharedWorkspace>;
+  updateWorkspaceMember(input: WorkspaceMemberInput): Promise<SharedWorkspace>;
+  listRemoteApprovals(): Promise<RemoteApproval[]>;
+  createRemoteApproval(input: CreateRemoteApprovalInput): Promise<RemoteApproval>;
+  decideRemoteApproval(id: string, decision: "approve" | "deny"): Promise<RemoteApproval>;
+  listAudit(limit?: number): Promise<AuditEntry[]>;
+  exportAudit(): Promise<boolean>;
+  exportEncryptedSync(passphrase: string, scope?: "conversations" | "settings" | "full"): Promise<boolean>;
+  importEncryptedSync(passphrase: string): Promise<{ restoredRows: number } | null>;
+  exportAllData(): Promise<boolean>;
+  createEncryptedBackup(passphrase: string): Promise<boolean>;
+  restoreEncryptedBackup(passphrase: string): Promise<{ restoredRows: number } | null>;
+  selectiveDelete(input: SelectiveDeleteInput): Promise<number>;
+  deleteAllLocalData(confirmation: string): Promise<void>;
   onChatEvent(listener: (event: ChatEvent) => void): () => void;
   onSystemEvent(listener: (event: SystemEvent) => void): () => void;
 }
