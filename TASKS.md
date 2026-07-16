@@ -229,8 +229,8 @@ Primary outcome: a signed, installable, updateable, and independently verified G
 
 Required work:
 
-- [ ] Include the verified `/intro` and `/voices` media assets in the packaged application.
-- [ ] Confirm the packaged splash uses read-only application resources while playback history uses writable Electron `userData`.
+- [x] Include the verified `/intro` and `/voices` media assets in the packaged application.
+- [x] Confirm the packaged splash uses read-only application resources while playback history uses writable Electron `userData`.
 - [ ] Add code signing, signed updates, release channels, rollback protection, checksums, and software bill of materials.
 - [ ] Test on a clean Windows machine without Node.js installed.
 - [ ] Verify splash playback rotation, provider setup, Ask, Act, approvals, denial, receipts, cancellation, restart, update, repair, and uninstall in the installed build.

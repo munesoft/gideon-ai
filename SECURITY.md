@@ -2,6 +2,18 @@
 
 Gideon treats the renderer, model output, downloaded content, tools and plugins as separate trust domains.
 
+## Reporting a vulnerability
+
+Do not open a public issue containing exploit details, credentials, prompts, user data, local paths, databases, or diagnostic archives. Use [GitHub private vulnerability reporting](https://github.com/munesoft/gideon-ai/security/advisories/new). If private reporting is unavailable, open a minimal issue requesting a private maintainer contact without including sensitive details.
+
+Include the affected commit or version, boundary, reproduction conditions, impact, and a redacted proof of concept. Maintainers should acknowledge a report before discussing a disclosure timeline. Gideon AI is still a development preview and has not completed the independent third-party review required for production release.
+
+## Reporting a vulnerability
+
+Do not open a public issue containing exploit details, credentials, prompts, user data, local paths, databases, or diagnostic archives. Use [GitHub private vulnerability reporting](https://github.com/munesoft/gideon-ai/security/advisories/new). If private reporting is unavailable, open a minimal issue requesting a private maintainer contact without including sensitive details.
+
+Include the affected commit or version, boundary, reproduction conditions, impact, and a redacted proof of concept. Maintainers should acknowledge a report before discussing a disclosure timeline. Gideon AI is still a development preview and has not completed the independent third-party review required for production release.
+
 ## Foundation invariants
 
 - `contextIsolation` is enabled.

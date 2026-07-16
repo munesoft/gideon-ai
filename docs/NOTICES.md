@@ -1,12 +1,12 @@
 # Third-party notices and license inventory
 
-Gideon bundles or builds with the open-source software below. Full license texts ship inside each package under `node_modules/<name>/LICENSE` and are included in packaged releases.
+Gideon AI source code and original project assets are licensed under GNU Affero General Public License version 3.0 only; see [`../LICENSE`](../LICENSE). Gideon bundles or builds with the open-source software below. Their independent licenses remain in effect. Full license texts ship inside each package under `node_modules/<name>/LICENSE` and are included in packaged releases.
 
 ## Runtime dependencies (shipped in the application)
 
 | Package | Version | License |
 |---|---|---|
-| @munesoft/agent | 3.3.4 | MIT |
+| [@munesoft/agent](https://www.npmjs.com/package/@munesoft/agent) ([source](https://github.com/munesoft/agent)) | 3.3.4 | MIT |
 | react | 19.2.7 | MIT |
 | react-dom | 19.2.7 | MIT |
 | react-markdown | 10.1.0 | MIT |
@@ -23,7 +23,7 @@ ESLint 9 and plugins (MIT), TypeScript 5.9 (Apache-2.0), typescript-eslint (MIT)
 
 ## Assets
 
-Application icons, the startup video in `/intro`, and voice audio in `/voices` are original Gideon assets, all rights reserved.
+Application icons, the startup video in `/intro`, and voice audio in `/voices` are original Gideon AI project assets distributed under AGPL-3.0-only with the project.
 
 Regenerate this inventory after dependency changes:
 

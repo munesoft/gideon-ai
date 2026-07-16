@@ -47,6 +47,8 @@ test("the packaged application ships read-only startup media and persists playba
   const resources = join(packagedExe, "..", "resources");
   expect(existsSync(join(resources, "intro"))).toBe(true);
   expect(existsSync(join(resources, "voices"))).toBe(true);
+  expect(readFileSync(join(resources, "LICENSE.txt"), "utf8")).toContain("GNU AFFERO GENERAL PUBLIC LICENSE");
+  expect(readFileSync(join(resources, "THIRD-PARTY-NOTICES.md"), "utf8")).toContain("@munesoft/agent");
   const profile = mkdtempSync(join(tmpdir(), "gideon-packaged-splash-"));
   const app = await electron.launch({
     executablePath: packagedExe,

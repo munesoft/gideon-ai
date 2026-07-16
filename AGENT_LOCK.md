@@ -17,15 +17,18 @@ An agent that has not claimed the lock may still safely: read files, run read-on
 
 | Field | Value |
 |---|---|
-| Holder | NONE |
-| Module | — |
-| Claimed (UTC) | — |
-| Session intent | — |
+| Holder | OpenAI Codex |
+| Module | Step 8 — AGPLv3 conversion and GitHub publication |
+| Claimed (UTC) | 2026-07-16 22:40 |
+| Session intent | Convert the prepared repository from GPL-3.0-only to AGPL-3.0-only, verify source and packaged licensing, commit the complete GitHub preparation, create/connect the public munesoft/gideon-ai repository, and push the main branch. |
 
 ## Lock history
 
 | Claimed (UTC) | Released (UTC) | Holder | Module | Outcome |
 |---|---|---|---|---|
+| 2026-07-16 20:30 | 2026-07-16 21:05 | OpenAI Codex | Step 8 — GitHub and open-source release preparation | Prepared `munesoft/gideon-ai` metadata, detailed human/agent documentation, GitHub CI/community files, and packaged license/notices. The initial GPLv3 choice was superseded by AGPLv3 before publication. Full source, security, packaged Electron, and NSIS installer gates passed. No remote/push or production-release completion was claimed. |
+| 2026-07-16 20:10 | 2026-07-16 20:15 | OpenAI Codex | Step 8 — status audit only | Reconciled two packaged-media prerequisites already proven by code and passing packaged e2e tests. Full gates passed: lint, strict typecheck, 152 unit/integration/security tests, production build, and 9 Electron e2e tests. Remaining Step 8 release work stays open. |
+| 2026-07-14 13:30 | stale takeover 2026-07-16 20:10 | claude-code | Step 8 — Build and verify the final working Windows EXE | No Step 8 implementation was committed or left in the worktree; only the lock claim remained. Codex took over after more than 24 hours to reconcile verified status. |
 | 2026-07-12 13:00 | 2026-07-12 16:30 | claude-code | Step 4 — Ecosystem and futuristic product experience | Completed: sections 9, 10, and 11 implemented with 3 new test suites (extension-system, observability, os-integration). Gates green: lint 0 warnings, strict typecheck, 103/103 tests, production build. Lock released. |
 | 2026-07-12 17:00 | 2026-07-14 (session end) | claude-code | Step 5 — Production hardening and mass adoption | Completed sections 12–16 with 5 new unit suites and a Playwright Electron e2e suite (137 unit + 6 e2e tests). Gates green. Items left honestly unchecked: independent third-party review, provider-dependent e2e flows, contrast/display-scale, packaging-dependent install tests (see HANDOVER log; billing later removed from scope — open project). Lock released. |
 | 2026-07-14 11:30 | 2026-07-14 (same session) | claude-code | Step 6 — Windows packaging foundation | Completed: electron-builder config, NSIS installer with data-preservation uninstall prompt, packaging scripts, packaged smoke spec; unpacked app and silent install/uninstall verified on this machine. Gates green. Lock released. |
@@ -44,7 +47,7 @@ Modules listed here are complete and frozen for rewrites (HANDOVER.md R2). Exten
 | Step 5 — Production hardening and mass adoption | Claude Code | Complete | `src/shared/team-contracts.ts`, `src/main/teams/team-service.ts`, `src/main/data/lifecycle-service.ts`, `src/main/ipc/register-team-ipc.ts`, `THREAT_MODEL.md`, `tests/team-system.test.ts`, `tests/data-lifecycle.test.ts`, `tests/security-gate.test.ts`, `tests/ipc-boundary.test.ts`, `tests-e2e/app.spec.ts`, `playwright.config.ts`, `docs/*` |
 | Step 6 — Windows packaging foundation | Claude Code | Complete | `electron-builder.yml`, `build/installer.nsh`, `tests-e2e/packaged.spec.ts`, `docs/PACKAGING.md`, packaging scripts in `package.json` |
 | Step 7 — Gideon startup splash screen and intro audio | Claude Code | Complete | `src/main/splash/splash-controller.ts`, `src/main/splash/startup-media.ts`, `src/shared/splash-contracts.ts`, `src/renderer/src/components/SplashSurface.tsx`, `tests/splash-system.test.ts`, `tests-e2e/splash.spec.ts` |
-| Step 8 | Unclaimed | Not started | — |
+| Step 8 — Build and verify the final working Windows EXE | Unclaimed | Pending — packaged media prerequisites verified; release engineering and clean-machine acceptance remain | `electron-builder.yml`, `tests-e2e/packaged.spec.ts`, `TASKS.md` |
 
 ## Shared files (no single owner — additive edits only)
 

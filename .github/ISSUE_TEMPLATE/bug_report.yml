@@ -1,0 +1,77 @@
+name: Bug report
+description: Report a reproducible Gideon AI defect without including secrets or private data.
+title: "[Bug]: "
+labels: [bug, triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a problem. Do not include API keys, private prompts, databases, diagnostic archives, local usernames, or exploitable security details. Report vulnerabilities privately through the Security tab.
+  - type: input
+    id: version
+    attributes:
+      label: Gideon version or commit
+      placeholder: 0.1.0 or commit SHA
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2, x64
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Startup or splash
+        - Ask or providers
+        - Act or approvals
+        - Missions, automation, or memory
+        - MCP, plugins, or Skill Dock
+        - Teams, data, backup, or recovery
+        - Lens or Windows integration
+        - Packaging or installation
+        - Accessibility
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened?
+      description: Describe observable behavior using redacted examples.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+      placeholder: |
+        1. Open...
+        2. Select...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety and data impact
+      description: State whether a side effect occurred, an approval was bypassed, data was lost, or a secret may have been exposed. Do not include the secret itself.
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Confirmation
+      options:
+        - label: I removed credentials, private content, and identifying local paths.
+          required: true
+        - label: This is not a vulnerability report containing exploitable details.
+          required: true

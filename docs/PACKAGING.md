@@ -16,7 +16,7 @@ This runs lint-free production builds (`electron-vite build` via `npm run build`
 
 ## What ships
 
-Configuration lives in [electron-builder.yml](../electron-builder.yml). The artifact contains the compiled `out/` bundles (main, preload with inlined Zod, renderer, and the utility runtime), `package.json`, production `node_modules` (including `@munesoft/agent`), and application icons — inside an integrity-checked asar. The window icon ships as an extra resource (`resources/icon.png`).
+Configuration lives in [electron-builder.yml](../electron-builder.yml). The artifact contains the compiled `out/` bundles (main, preload with inlined Zod, renderer, and the utility runtime), `package.json`, production `node_modules` (including `@munesoft/agent`), and application icons — inside an integrity-checked asar. The window icon, AGPLv3 license, and third-party notices ship as readable resources (`resources/icon.png`, `resources/LICENSE.txt`, and `resources/THIRD-PARTY-NOTICES.md`), and the assisted NSIS installer displays the AGPLv3 license before installation.
 
 Excluded by construction: tests, logs, local databases, credentials, development files, TypeScript sources, and source maps (none are emitted; the config also blocklists `*.map` defensively).
 

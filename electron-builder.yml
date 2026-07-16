@@ -2,7 +2,7 @@
 #   npm ci && npm run package
 appId: com.munesoft.gideon
 productName: Gideon
-copyright: Copyright © 2026 Munesoft and Gideon contributors
+copyright: Copyright © 2026 Munesoft and Gideon AI contributors
 directories:
   output: dist
   buildResources: build
@@ -19,6 +19,10 @@ files:
 extraResources:
   - from: build/icon.png
     to: icon.png
+  - from: LICENSE
+    to: LICENSE.txt
+  - from: docs/NOTICES.md
+    to: THIRD-PARTY-NOTICES.md
   - from: intro
     to: intro
   - from: voices
@@ -44,3 +48,4 @@ nsis:
   uninstallDisplayName: Gideon
   include: build/installer.nsh
   deleteAppDataOnUninstall: false
+  license: LICENSE

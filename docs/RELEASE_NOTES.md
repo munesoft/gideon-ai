@@ -2,7 +2,11 @@
 
 ## 0.1.0 (unreleased — development preview)
 
-First feature-complete development build of the Gideon desktop core. Not yet packaged or signed; see [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+First feature-complete development build of the Gideon AI desktop core. A working unsigned development package and NSIS installer are available locally; the production release is not yet signed or independently accepted. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
+### Open-source and GitHub preparation
+
+The project is prepared for publication as **Gideon AI** at `munesoft/gideon-ai` under GNU Affero General Public License version 3.0 only. The repository includes the canonical license, AGPL-compatible terms and notices, a detailed human and AI-agent README, contributor guidance, private security-reporting links, issue forms, a pull-request template, and Windows CI. Packaged builds include readable AGPLv3 and third-party notice resources, the assisted installer displays the license, and Munesoft Agent framework attribution links to both [GitHub](https://github.com/munesoft/agent) and [npm](https://www.npmjs.com/package/@munesoft/agent).
 
 ### Ask
 Multi-provider chat (OpenAI, Claude, Gemini, Mistral, OpenRouter, Ollama) with encrypted credentials, pre-save connection testing, model discovery, routing with fallback and circuit breakers, local-only mode, streaming, safe Markdown, attachments, voice controls, searchable/branchable/exportable conversations, and temporary chats.
