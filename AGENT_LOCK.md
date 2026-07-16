@@ -17,15 +17,16 @@ An agent that has not claimed the lock may still safely: read files, run read-on
 
 | Field | Value |
 |---|---|
-| Holder | OpenAI Codex |
-| Module | Step 8 — AGPLv3 conversion and GitHub publication |
-| Claimed (UTC) | 2026-07-16 22:40 |
-| Session intent | Convert the prepared repository from GPL-3.0-only to AGPL-3.0-only, verify source and packaged licensing, commit the complete GitHub preparation, create/connect the public munesoft/gideon-ai repository, and push the main branch. |
+| Holder | NONE |
+| Module | — |
+| Claimed (UTC) | — |
+| Session intent | — |
 
 ## Lock history
 
 | Claimed (UTC) | Released (UTC) | Holder | Module | Outcome |
 |---|---|---|---|---|
+| 2026-07-16 22:40 | 2026-07-16 23:05 | OpenAI Codex | Step 8 — AGPLv3 conversion and GitHub publication | Converted all project, contributor, package, notice, installer, and documentation licensing to AGPL-3.0-only using GNU's canonical text; verified the packaged license and full source/security/Electron gates; committed the publication state as `7cda5b6`; and created the public `munesoft/gideon-ai` repository. Lock released before the final `main` push. |
 | 2026-07-16 20:30 | 2026-07-16 21:05 | OpenAI Codex | Step 8 — GitHub and open-source release preparation | Prepared `munesoft/gideon-ai` metadata, detailed human/agent documentation, GitHub CI/community files, and packaged license/notices. The initial GPLv3 choice was superseded by AGPLv3 before publication. Full source, security, packaged Electron, and NSIS installer gates passed. No remote/push or production-release completion was claimed. |
 | 2026-07-16 20:10 | 2026-07-16 20:15 | OpenAI Codex | Step 8 — status audit only | Reconciled two packaged-media prerequisites already proven by code and passing packaged e2e tests. Full gates passed: lint, strict typecheck, 152 unit/integration/security tests, production build, and 9 Electron e2e tests. Remaining Step 8 release work stays open. |
 | 2026-07-14 13:30 | stale takeover 2026-07-16 20:10 | claude-code | Step 8 — Build and verify the final working Windows EXE | No Step 8 implementation was committed or left in the worktree; only the lock claim remained. Codex took over after more than 24 hours to reconcile verified status. |
