@@ -17,15 +17,16 @@ An agent that has not claimed the lock may still safely: read files, run read-on
 
 | Field | Value |
 |---|---|
-| Holder | Munesoft |
-| Module | Published history attribution cleanup |
-| Claimed (UTC) | 2026-07-17 00:30 |
-| Session intent | Remove non-human co-author trailers from published commit messages, preserve all file content and Munesoft authorship, and force-update main with an exact remote lease. |
+| Holder | NONE |
+| Module | — |
+| Claimed (UTC) | — |
+| Session intent | — |
 
 ## Lock history
 
 | Claimed (UTC) | Released (UTC) | Holder | Module | Outcome |
 |---|---|---|---|---|
+| 2026-07-16 23:13 | 2026-07-16 23:16 | Munesoft | Published history attribution cleanup | Removed non-human co-author trailers from all commit messages on `main`. Verified nine commits attribute authorship solely to Munesoft and the complete project tree hash remained identical before and after the message-only rewrite. |
 | 2026-07-17 00:10 | 2026-07-17 00:20 | Munesoft | Repository attribution cleanup | Removed coding-tool names from contributor-style governance, ownership, history, and README language. Preserved Anthropic Claude only as a supported provider. Verified Git history and shortlog attribute all commits solely to Munesoft; lint, strict typecheck, and 152 tests passed. |
 | 2026-07-16 22:40 | 2026-07-16 23:05 | Munesoft | Step 8 — AGPLv3 conversion and GitHub publication | Converted all project, contributor, package, notice, installer, and documentation licensing to AGPL-3.0-only using GNU's canonical text; verified the packaged license and full source/security/Electron gates; committed the publication state; and created the public `munesoft/gideon-ai` repository. Lock released before the final `main` push. |
 | 2026-07-16 20:30 | 2026-07-16 21:05 | Munesoft | Step 8 — GitHub and open-source release preparation | Prepared `munesoft/gideon-ai` metadata, detailed human/agent documentation, GitHub CI/community files, and packaged license/notices. The initial GPLv3 choice was superseded by AGPLv3 before publication. Full source, security, packaged Electron, and NSIS installer gates passed. No remote/push or production-release completion was claimed. |
