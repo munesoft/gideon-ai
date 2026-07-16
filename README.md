@@ -512,7 +512,7 @@ Generated `node_modules/`, `out/`, `dist/`, test results, databases, logs, and T
 
 ## Guide for AI coding agents
 
-This section is normative for Codex, Claude Code, and other coding agents working in the repository. Human instructions in the active task take precedence, but no task implicitly grants permission to weaken security boundaries or overwrite unrelated work.
+This section is normative for automated coding agents working in the repository. Human instructions in the active task take precedence, but no task implicitly grants permission to weaken security boundaries or overwrite unrelated work.
 
 ### Mandatory startup sequence
 
