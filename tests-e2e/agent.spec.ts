@@ -100,10 +100,22 @@ test("edits a workspace file only after approval", async () => {
   const workspace = temporary("workspace"), file = join(workspace, "hello.txt");
   workspaceFile = file;
   writeFileSync(file, "Hello world\n");
+  // The first picker is cancelled.
+  await app.evaluate(({ app: electronApp, dialog }) => { dialog.showOpenDialog = () => { electronApp.emit("test-picker-opened"); return Promise.resolve({ canceled: true, filePaths: [] }); }; });
+  const pickerOpened = app.evaluate(({ app: electronApp }) => new Promise<boolean>((resolve) => electronApp.once("test-picker-opened" as "ready", () => resolve(true))));
+  // From Ask, one button switches the mode and opens the folder picker. The draft stays.
+  await page.getByLabel("Message Gideon").fill("Change the greeting");
+  await shot("ask");
+  await page.getByRole("button", { name: "Switch to Act" }).click();
+  await expect(page.locator("#gideon-mode-act")).toHaveAttribute("aria-selected", "true");
+  expect(await pickerOpened).toBe(true);
+  await expect(page.getByText("Act needs a folder to work in.")).toBeVisible();
+  await expect(page.getByLabel("Message Gideon")).toHaveValue("Change the greeting");
+  await shot("act-without-folder");
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [path] }); }, workspace);
-  await page.locator("#gideon-mode-act").click();
-  await page.getByRole("button", { name: "Add a workspace scope" }).click();
+  await page.getByRole("button", { name: "Choose folder" }).click();
   await expect(page.getByText("Scoped to")).toBeVisible();
+  await expect(page.locator(".mode-note")).toHaveCount(0);
   await page.getByLabel("Message Gideon").fill("Change the greeting");
   await page.getByRole("button", { name: "Send message" }).click();
   const card = page.locator(".approval-card");

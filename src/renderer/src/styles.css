@@ -234,6 +234,10 @@ h1 { margin-bottom: 0; font-size: 20px; letter-spacing: -.02em; }
 .approval-card footer { justify-content: flex-end; }
 .approval-card:focus { outline: 2px solid #ffc879; outline-offset: 4px; }
 .composer { width: min(760px, 100%); margin-top: auto; padding: 13px 14px 10px; border: 1px solid var(--line-strong); border-radius: 17px; background: var(--composer); box-shadow: 0 18px 50px var(--shadow); }
+.mode-note { display: flex; width: min(760px, 100%); flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-top: auto; padding: 14px 4px 8px 14px; color: var(--muted); font-size: 11px; }
+.mode-note + .composer { margin-top: 0; }
+.mode-note button { padding: 6px 11px; border: 1px solid var(--line-strong); border-radius: 9px; background: transparent; color: var(--text); font-size: 11px; font-weight: 650; }
+.mode-note button:hover, .mode-note button:focus-visible { border-color: var(--cyan); }
 .composer textarea { width: 100%; resize: none; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 13px; }
 .composer textarea::placeholder { color: var(--faint); }
 .composer__footer, .composer__tools { display: flex; align-items: center; }

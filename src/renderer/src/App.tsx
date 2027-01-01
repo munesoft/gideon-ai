@@ -451,6 +451,12 @@ export function App() {
     }
   }
 
+  async function switchToAct(): Promise<void> {
+    setMode("act");
+    if (!workspace) await chooseWorkspace();
+    composerRef.current?.focus();
+  }
+
   async function activateWorkspace(id: string): Promise<void> {
     if (!id) { setWorkspace(null); return; }
     try {
@@ -604,6 +610,8 @@ export function App() {
         </section>}
         {error && <div className="error-banner" role="alert"><span>{error}</span><button type="button" aria-label="Dismiss error" onClick={() => setError(null)}>Dismiss</button></div>}
         {mode !== "mission" && mode !== "automate" && <>
+        {mode === "ask" && <div className="mode-note"><span>Ask only chats. Act can work on files in a folder you choose.</span><button type="button" onClick={() => void switchToAct()}>Switch to Act</button></div>}
+        {mode === "act" && !workspace && messages.length > 0 && <div className="mode-note"><span>Act needs a folder to work in.</span><button type="button" onClick={() => void chooseWorkspace()}>Choose folder</button></div>}
         <form className="composer" aria-label="Message composer" onSubmit={(event) => void submit(event)}>
           {attachments.length > 0 && <div className="attachment-tray" role="list" aria-label="Attached context">
             {attachments.map((attachment) => <span key={attachment.id} role="listitem">

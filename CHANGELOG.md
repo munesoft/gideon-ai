@@ -2,6 +2,16 @@
 
 Gideon follows [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change behavior.
 
+## Unreleased
+
+### Added
+
+- **Switch to Act** button in Ask mode. It changes the mode and opens the folder picker, and keeps what you typed.
+
+### Changed
+
+- In Ask mode, the model is told what Act mode can do, so it can point you there instead of only saying that it has no tools.
+
 ## 0.2.0 - 2027-01-01
 
 The first published release. Gideon can now carry out multi-step work with the model you choose.
