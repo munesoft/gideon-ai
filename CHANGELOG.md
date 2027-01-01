@@ -39,6 +39,7 @@ The first published release. Gideon can now carry out multi-step work with the m
 - Mission cards were cut off, the top bar hid buttons at common window sizes, and live output could appear in the wrong conversation.
 - Dictated text could be inserted twice.
 - Importing settings could break saved connections.
+- Choosing to delete your data while uninstalling left it in place, including encrypted keys.
 - Git tools could reject a workspace whose path had a short Windows name.
 
 ### Security

@@ -6,7 +6,7 @@ _Updated 2027-01-01 for 0.2.0._
 
 - **Nothing is code-signed.** Windows SmartScreen will warn about the installer and the portable app. Check the published SHA-256 first.
 - There are no automatic updates. Download new versions from the releases page.
-- It has not been tested on a clean computer, and there has been no independent security review.
+- Automated tests install and run it on a fresh GitHub Windows machine. Nobody has accepted it by hand on a clean personal computer, and there has been no independent security review.
 
 ## Providers
 

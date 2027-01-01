@@ -64,11 +64,25 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
-      - name: Build unpacked Windows application
-        run: npm run package:dir
+      - name: Build Windows application, zip, and installer
+        run: npm run package
 
       - name: Run Electron end-to-end tests
         run: npm run test:e2e
+
+      - name: Install, test, and uninstall
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist/Gideon-Setup-*.exe).FullName
+          $target = Join-Path $env:RUNNER_TEMP 'Gideon'
+          Start-Process $setup -ArgumentList '/S', "/D=$target" -Wait
+          $env:GIDEON_PACKAGED_EXE = Join-Path $target 'Gideon.exe'
+          if (-not (Test-Path $env:GIDEON_PACKAGED_EXE)) { throw 'The installer did not install Gideon.exe.' }
+          npx playwright test tests-e2e/packaged.spec.ts tests-e2e/agent.spec.ts
+          if ($LASTEXITCODE) { throw 'The installed application failed its tests.' }
+          Start-Process (Join-Path $target 'Uninstall Gideon.exe') -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path $env:GIDEON_PACKAGED_EXE); $i++) { Start-Sleep 1 }
+          if (Test-Path $env:GIDEON_PACKAGED_EXE) { throw 'The uninstaller left Gideon.exe behind.' }
 
       - name: Upload failure diagnostics
         if: failure()

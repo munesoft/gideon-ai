@@ -56,6 +56,9 @@ test.beforeAll(async () => {
   });
   page = await app.firstWindow();
   await page.waitForSelector(".gideon-shell", { timeout: 45_000 });
+  // GIDEON_E2E_SIZE=1080x700 checks the smallest window Gideon allows.
+  const [width, height] = (process.env.GIDEON_E2E_SIZE ?? "").split("x").map(Number);
+  if (width && height) await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows().forEach((window) => window.setSize(size.width, size.height)), { width, height });
 });
 
 test.afterAll(async () => {
@@ -83,7 +86,8 @@ test("connects an OpenAI-compatible provider and chats", async () => {
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(page.locator(".message--assistant")).toContainText("Connected.");
   await expect(page.locator(".message")).toHaveCount(2);
-  await expect(page.getByText("12 tokens in, 7 out. Ran on this computer.")).toBeVisible();
+  // The side panel with usage and receipts is hidden on small screens, so only check what it holds.
+  await expect(page.getByText("12 tokens in, 7 out. Ran on this computer.")).toBeAttached();
 
   await page.getByRole("button", { name: "Rename" }).click();
   await page.getByRole("textbox", { name: "Rename conversation" }).fill("First chat");
@@ -110,7 +114,7 @@ test("edits a workspace file only after approval", async () => {
   await expect(page.locator(".message--assistant").last()).toContainText("I changed the greeting.");
   await expect(card).toHaveCount(0);
   expect(readFileSync(file, "utf8")).toBe("Good morning world\n");
-  await expect(page.locator(".receipt--completed").first()).toBeVisible();
+  await expect(page.locator(".receipt--completed").first()).toBeAttached();
 });
 
 test("leaves the file alone when the user denies, and stops when they cancel", async () => {
@@ -121,14 +125,14 @@ test("leaves the file alone when the user denies, and stops when they cancel", a
   await page.locator(".approval-card").getByRole("button", { name: "Deny action" }).click();
   await expect(page.locator(".message--assistant")).toHaveCount(before + 1);
   await expect(page.locator(".message--assistant").last()).toContainText("I left the file alone.");
-  await expect(page.locator(".receipt--denied").first()).toBeVisible();
+  await expect(page.locator(".receipt--denied").first()).toBeAttached();
   expect(readFileSync(workspaceFile, "utf8")).toBe("Hello again\n");
 
   await page.getByLabel("Message Gideon").fill("Take your time");
   await page.getByRole("button", { name: "Send message" }).click();
   await page.getByRole("button", { name: "Stop response" }).click();
   await expect(page.getByRole("button", { name: "Send message" })).toBeVisible();
-  await expect(page.locator(".runtime-pill, .sidebar").getByText("Runtime ready")).toBeVisible();
+  await expect(page.locator(".sidebar").getByText("Runtime ready")).toBeAttached();
 });
 
 test("runs a mission to completion", async () => {

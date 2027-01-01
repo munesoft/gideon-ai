@@ -19,8 +19,9 @@ in the same list. No key is needed.
 YOUR DATA
 Conversations, settings, and encrypted keys are kept in %APPDATA%, not in this folder.
 You can replace this folder with a newer version without losing them.
-To remove Gideon and its data, use System > Data > Delete all local data, close Gideon,
-then delete this folder.
+Windows may add a Gideon shortcut to the Start menu, which it needs to show notifications.
+To remove Gideon and its data, use System Center > Data > Delete all local data, close Gideon,
+then delete this folder and the shortcut.
 
 Help, source code, and newer versions: https://github.com/munesoft/gideon-ai
 Gideon is free software under the GNU AGPL 3.0. See resources\LICENSE.txt.
