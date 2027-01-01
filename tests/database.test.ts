@@ -16,7 +16,7 @@ describe("Gideon database", () => {
   it("applies migrations exactly once", () => {
     database = new GideonDatabase(":memory:");
     const rows = database.connection.prepare("SELECT version FROM schema_migrations").all();
-    expect(rows).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }]);
+    expect(rows).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }]);
   });
 
   it("persists conversations and ordered messages", () => {

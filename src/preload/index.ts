@@ -9,6 +9,8 @@ import {
   conversationIdSchema,
   discoverProviderModelsInputSchema,
   messageSchema,
+  pendingApprovalsSchema,
+  startChatInputSchema,
   providerModelDiscoverySchema,
   providerConfigurationSchema,
   requestIdSchema,
@@ -20,6 +22,7 @@ import {
   workspaceScopeIdSchema,
   type ChatEvent,
   type GideonDesktopApi,
+  type ImageAttachment,
   type ProviderName,
   type SaveProviderInput,
 } from "@shared/contracts";
@@ -64,8 +67,9 @@ const api: GideonDesktopApi = Object.freeze({
     const value: unknown = await ipcRenderer.invoke(IPC_CHANNELS.providerActivate, input);
     return providerConfigurationSchema.parse(value);
   },
-  async discoverProviderModels(provider: ProviderName, apiKey?: string) {
-    const input = discoverProviderModelsInputSchema.parse({ provider, apiKey });
+  async deleteProvider(id: string) { await ipcRenderer.invoke(IPC_CHANNELS.providerDelete, activateProviderInputSchema.parse({ id })); },
+  async discoverProviderModels(provider: ProviderName, apiKey?: string, baseUrl?: string | null) {
+    const input = discoverProviderModelsInputSchema.parse({ provider, apiKey, baseUrl });
     const value: unknown = await ipcRenderer.invoke(IPC_CHANNELS.providerModelsDiscover, input);
     return providerModelDiscoverySchema.parse(value);
   },
@@ -117,8 +121,8 @@ const api: GideonDesktopApi = Object.freeze({
     const value: unknown = await ipcRenderer.invoke(IPC_CHANNELS.messagesList, { conversationId });
     return messageSchema.array().parse(value);
   },
-  async startChat(conversationId: string, content: string, mode: "ask" | "act" = "ask", systemInstruction?: string) {
-    const value: unknown = await ipcRenderer.invoke(IPC_CHANNELS.chatStart, { conversationId, content, mode, systemInstruction });
+  async startChat(conversationId: string, content: string, mode: "ask" | "act" = "ask", systemInstruction?: string, options?: { images?: ImageAttachment[]; useMemory?: boolean }) {
+    const value: unknown = await ipcRenderer.invoke(IPC_CHANNELS.chatStart, startChatInputSchema.parse({ conversationId, content, mode, systemInstruction, ...options }));
     return requestIdSchema.parse(value);
   },
   async cancelChat(requestId: string) {
@@ -144,8 +148,18 @@ const api: GideonDesktopApi = Object.freeze({
     const value: unknown = await ipcRenderer.invoke(IPC_CHANNELS.workspaceUndoLast, conversationIdSchema.parse({ conversationId }));
     return actionReceiptSchema.parse(value);
   },
-  async decideApproval(approvalId: string, decision: "approve" | "deny", confirmation?: string) {
-    await ipcRenderer.invoke(IPC_CHANNELS.approvalDecide, approvalDecisionSchema.parse({ approvalId, decision, confirmation }));
+  async decideApproval(approvalId: string, decision: "approve" | "deny", confirmation?: string, allowForRun?: boolean) {
+    await ipcRenderer.invoke(IPC_CHANNELS.approvalDecide, approvalDecisionSchema.parse({ approvalId, decision, confirmation, allowForRun }));
+  },
+  async listPendingApprovals() { return pendingApprovalsSchema.parse(await ipcRenderer.invoke(IPC_CHANNELS.approvalsPending)); },
+  async getTaskConversation(ownerId: string) {
+    const value: unknown = await ipcRenderer.invoke(IPC_CHANNELS.taskConversationGet, { ownerId });
+    return typeof value === "string" ? value : null;
+  },
+  async deleteWorkflow(workflowId: string) { await ipcRenderer.invoke(IPC_CHANNELS.workflowDelete, { workflowId }); },
+  async getWorkflowWebhook(workflowId: string) {
+    const value = await ipcRenderer.invoke(IPC_CHANNELS.workflowWebhookDetails, { workflowId }) as Record<string, unknown>;
+    return { url: String(value.url), header: String(value.header), secret: String(value.secret) };
   },
   async listReceipts(conversationId: string) {
     const value: unknown = await ipcRenderer.invoke(IPC_CHANNELS.receiptsList, { conversationId });

@@ -25,10 +25,23 @@ extraResources:
     to: THIRD-PARTY-NOTICES.md
   - from: intro
     to: intro
+    filter: ["*.mp4"]
   - from: voices
     to: voices
+    filter: ["*.mp3"]
+
+# Short instructions next to Gideon.exe in the portable zip.
+extraFiles:
+  - from: docs/READ-ME-FIRST.txt
+    to: READ ME FIRST.txt
 
 asar: true
+# The executable cannot be turned into a plain Node.js runtime, and only loads its own intact app archive.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
 npmRebuild: false
 
 win:
@@ -36,6 +49,9 @@ win:
   target:
     - target: nsis
       arch: [x64]
+    - target: zip
+      arch: [x64]
+  artifactName: Gideon-${version}-win-${arch}.${ext}
 
 nsis:
   oneClick: false

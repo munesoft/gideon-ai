@@ -18,7 +18,7 @@
   <a href="https://github.com/munesoft/gideon-ai/actions/workflows/ci.yml"><img alt="Continuous integration" src="https://img.shields.io/github/actions/workflow/status/munesoft/gideon-ai/ci.yml?branch=main&style=flat-square&label=CI" /></a>
   <a href="LICENSE"><img alt="GNU AGPLv3 license" src="https://img.shields.io/badge/license-AGPLv3-blue.svg?style=flat-square" /></a>
   <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows&logoColor=white&style=flat-square" />
-  <img alt="Node.js 22.12 or newer" src="https://img.shields.io/badge/node-%3E%3D22.12-339933?logo=node.js&logoColor=white&style=flat-square" />
+  <img alt="Node.js 22.18 or newer" src="https://img.shields.io/badge/node-%3E%3D22.18-339933?logo=node.js&logoColor=white&style=flat-square" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white&style=flat-square" />
   <a href="https://github.com/munesoft/gideon-ai/issues"><img alt="GitHub issues" src="https://img.shields.io/github/issues/munesoft/gideon-ai?style=flat-square" /></a>
 </p>
@@ -27,7 +27,7 @@
 > **Gideon AI is powered by [Munesoft Agent](https://github.com/munesoft/agent).** The published [`@munesoft/agent` npm package](https://www.npmjs.com/package/@munesoft/agent) provides the agent runtime, model abstraction, routing, approvals, workflows, orchestration, memory, MCP discovery, plugin registry, tracing, and evaluation foundations that Gideon turns into a secure Windows desktop experience.
 
 > [!WARNING]
-> Gideon AI `0.1.0` is a development preview. The source, automated tests, Windows packaging foundation, and unsigned test installer are available, but production code signing, signed updates, clean-machine acceptance, and an independent security review are still release gates. Do not present the current installer as a signed production release.
+> Gideon AI `0.2.0` is a preview release. **[Download it for Windows](https://github.com/munesoft/gideon-ai/releases/latest)** as a portable zip or an installer. It is not code-signed, so Windows SmartScreen will warn you; check the published SHA-256 first. Signed updates, clean-machine acceptance, and an independent security review are still open. See the [changelog](CHANGELOG.md) and [known issues](docs/KNOWN_ISSUES.md).
 
 ## Contents
 
@@ -57,7 +57,7 @@
 Gideon AI is an Electron desktop application that gives an agent a useful interface without giving it invisible authority. It combines natural-language work with explicit local boundaries:
 
 - **Ask** for provider-backed conversations, safe rich responses, attachments, branching, search, import/export, and temporary chats.
-- **Act** inside a user-selected workspace with scoped files, development commands, Git, and browser capabilities.
+- **Act** with a multi-step agent that works inside a user-selected workspace with scoped files, development commands, Git, a browser, and MCP tools, and asks before it changes anything.
 - **Mission** to turn an outcome into a durable, editable, checkpointed plan with budgets and final reports.
 - **Automate** to convert repeatable work into validated workflows with manual, schedule, folder, or loopback-webhook triggers.
 - **Memory** to save only inspectable, user-approved context with provenance, scope, expiration, editing, deletion, and local semantic search.
@@ -77,14 +77,12 @@ Gideon AI is an application layer built on the **Munesoft Agent framework**. It 
 | Source code | **[github.com/munesoft/agent](https://github.com/munesoft/agent)** | Framework source, issues, examples, and development history |
 | npm package | **[npmjs.com/package/@munesoft/agent](https://www.npmjs.com/package/@munesoft/agent)** | Published package installed by Gideon |
 | Install command | `npm install @munesoft/agent` | Add the framework to another Node.js or TypeScript project |
-| Gideon dependency | `"@munesoft/agent": "^3.3.4"` | Framework range used by this repository |
+| Gideon dependency | `"@munesoft/agent": "^4.0.0"` | Framework range used by this repository |
 
 ### What Munesoft Agent powers inside Gideon
 
 | Framework capability | Gideon AI integration |
 |---|---|
-| Agent and model factories | Provider-backed Ask requests in a restartable Electron utility process |
-| `ModelRouter` | Cost, speed, privacy, capability, availability, fallback, and circuit-breaker routing |
 | `ApprovalPolicy` | The policy foundation behind previewed, explicit, single-use privileged actions |
 | `WorkflowBuilder` | Validation and construction of reusable Automation Studio workflows |
 | `Orchestrator` | Mission and workflow execution with durable Gideon checkpoints |
@@ -93,6 +91,8 @@ Gideon AI is an application layer built on the **Munesoft Agent framework**. It 
 | `PluginRegistry` | Declarative plugin activation inside a capability-limited host context |
 | `TraceCollector` | Privacy-filtered local agent, model, workflow, and tool traces |
 | `Evaluator` | Local quality metrics and secret-leak checks |
+
+Model calls and the streaming agent loop are Gideon's own code in `src/runtime/`, because they need streamed tool calls and cancellation across every provider.
 
 Gideon's renderer never imports or controls the framework directly. Framework execution happens behind validated IPC and isolated process boundaries. This separation is central to the product's security model.
 
@@ -115,26 +115,21 @@ If you want the reusable agent framework rather than the desktop application, us
 
 ### Ask: multi-provider conversations
 
-- Multiple encrypted provider profiles and explicit default-provider selection.
-- Connection testing before a new credential is stored.
-- Provider-specific model discovery where the provider exposes it.
-- Automatic model routing by cost, speed, privacy, capability, and availability.
-- Provider fallback and circuit-breaker state without pretending a failed request completed.
-- Configurable timeout, temperature, and output-token limits.
-- Real streaming through the isolated Munesoft Agent runtime.
-- Usage and estimated-cost reporting without storing prompt content in traces.
-- Conversation creation, rename, search, archive, delete, restore, import, and export.
-- Regenerate, edit-and-resend, replay, and branch controls.
-- Editable system instructions per workspace.
-- Temporary conversations that are removed after the active request.
-- Safe GitHub-flavored Markdown, sanitized links, tables, citations, highlighted code, copy controls, details, and structured cards.
-- Bounded text and image attachments with file-size and content-type checks.
-- Browser speech-API dictation, assistant playback, and interruption where supported.
-
-Full provider-native multimodal requests and complete voice device selection remain roadmap items; see [Release status and roadmap](#release-status-and-roadmap).
+- Fifteen provider choices, including OpenRouter, local models, and any OpenAI-compatible server by address. Any model name works, so new models need no update.
+- Several encrypted connections, each with its own model, address, and limits, tested before anything is saved.
+- Live model discovery.
+- Streaming, automatic retries, and fallback to another saved connection when one is unavailable. A local model never falls back to a hosted one.
+- Errors that say what to fix, such as a wrong key, an unknown model, or an empty balance.
+- Token counts from the provider, and cost when it is known.
+- Image and text attachments, by button or paste.
+- Conversation rename, search, archive, delete, import, export, branch, regenerate, and edit-and-resend.
+- Instructions per workspace, temporary chats, and safe Markdown with highlighted, copyable code.
 
 ### Act: safe computer operation
 
+- A multi-step agent: it reads, edits, runs checks, sees the results, and continues, for up to 40 steps in one request.
+- Small exact edits as well as whole-file writes.
+- Tools from approved MCP servers, and skills from enabled plugins.
 - Native workspace selection with persistent, revocable scopes.
 - A remembered workspace must still be explicitly activated for the current session.
 - Relative-path-only file tools with canonical containment and symbolic-link escape protection.
@@ -154,6 +149,7 @@ Full provider-native multimodal requests and complete voice device selection rem
 
 ### Mission: durable outcome execution
 
+- Each step is carried out by the agent, in a conversation you can open and read.
 - Persistent missions and dependency-aware steps.
 - Reviewable plans that can be edited before execution.
 - Lifecycle controls for approve, start, pause, resume, cancel, retry, branch, and complete.
@@ -169,25 +165,25 @@ Full provider-native multimodal requests and complete voice device selection rem
 
 - Workflow definitions and durable run history.
 - Munesoft Agent `WorkflowBuilder` validation and `Orchestrator` execution.
-- Manual, scheduled, approved-folder, and loopback-webhook triggers.
-- Nodes for start, end, conditions, transforms, agents, approvals, delays, parallel work, retries, and notifications.
+- Manual, scheduled (cron with a time zone), approved-folder, and loopback-webhook triggers.
+- Steps for agent work, conditions, transforms, approvals, delays, retries, and notifications.
 - Dry runs, templates, approval policies, import, and export.
 - Persistent checkpoints and restart recovery.
-- Unattended triggers default to safe dry-run records; sensitive side effects still require foreground approval.
+- Triggers only log a dry run until you switch on live runs for that automation. Changes still ask for approval.
 
 ### Memory: consent-aware local context
 
 - Short-term, workspace, and user scopes.
 - Explicit consent before sensitive memory is saved.
 - Provenance, pinning, expiration, inspection, editing, export, and deletion.
-- Temporary no-memory mode.
+- Used in a chat only when you switch Memory on. Sensitive memories only go to a model on this computer.
 - Deterministic local embeddings and cosine retrieval; no cloud embedding request is required.
 - Visible estimated-token context budgets.
 - Retrieved memory and attachment text are treated as untrusted data, never system policy.
 
 ### Ecosystem and operating-system integration
 
-- MCP configuration, health checks, tool discovery, capability review, and scoped enablement.
+- MCP servers over Streamable HTTP or a local command, with health checks, tool discovery, capability review, and scoped enablement.
 - File, network, and command scopes per MCP server; secret scope is always rejected.
 - Ed25519-signed declarative plugins with canonical integrity hashes and trusted publisher keys.
 - Plugin activation isolation, timeout containment, update, rollback, disable, and uninstall.
@@ -222,8 +218,9 @@ flowchart LR
     M --> X["MCP / declarative plugins"]
     M --> O["OS integration"]
     M -->|"validated runtime protocol"| W["Restartable utility process"]
-    W --> A["Munesoft Agent"]
+    W --> A["Agent loop and provider adapters"]
     A --> L["Selected local or cloud model"]
+    M --> F["Munesoft Agent: workflows, memory, plugins, traces"]
 ```
 
 ### Process boundaries
@@ -233,7 +230,7 @@ flowchart LR
 | Renderer | Presentation state, redacted records, approved workspace labels | Node.js authority, raw credentials, arbitrary IPC, filesystem handles |
 | Preload | Minimal frozen bridge and request/response validation | Business logic, credential persistence, generic `ipcRenderer` exposure |
 | Main process | Window lifecycle, repositories, scopes, approvals, receipts, capability authority | Long-running provider calls on the UI event loop |
-| Utility process | Short-lived provider credential during an active request, Munesoft Agent execution | Durable secrets, renderer access, automatic side-effect replay |
+| Utility process | Short-lived provider credential during an active request, the agent loop, provider adapters | Durable secrets, renderer access, automatic side-effect replay |
 | SQLite | Conversations, missions, workflows, scoped memory, receipts, settings, opaque credential references | Raw provider keys and unredacted secret material |
 | Credential vault | OS-encrypted provider secrets | Conversation or workspace content |
 
@@ -269,14 +266,17 @@ Security-sensitive design details live in [SECURITY.md](SECURITY.md) and [THREAT
 
 ## Supported model providers
 
-| Provider | Type | Credential | Model discovery | Local-only eligible |
-|---|---|---|---|---|
-| OpenAI | Cloud | API key | Yes | No |
-| Anthropic Claude | Cloud | API key | Provider-dependent | No |
-| Google Gemini | Cloud | API key | Yes | No |
-| Mistral | Cloud | API key | Yes | No |
-| OpenRouter | Cloud gateway | API key | Yes | No |
-| Ollama | Local | No cloud key | Local endpoint | **Yes** |
+| Provider | Runs | Protocol |
+|---|---|---|
+| OpenAI, Azure OpenAI | Cloud | Responses |
+| Anthropic Claude | Cloud | Messages |
+| Google Gemini | Cloud | Interactions |
+| OpenRouter, Mistral, Groq, xAI Grok, DeepSeek, Moonshot Kimi, Together AI, Fireworks AI | Cloud | Chat completions |
+| Ollama | This computer | Ollama |
+| LM Studio | This computer | Chat completions |
+| Custom: vLLM, llama.cpp, LiteLLM, a company gateway, and others | Your address | Chat completions |
+
+The adapters are tested against local mock servers written from each provider's documentation. They have not been run with real keys. Setup steps are in [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
 Provider keys are configured in Gideon, encrypted through Electron `safeStorage`, and connection-tested before saving. Do not put provider credentials in `.env`, source files, issue reports, screenshots, exported diagnostics, or GitHub Actions configuration.
 
@@ -287,7 +287,7 @@ Pricing varies and changes independently. Gideon cost figures are estimates; pro
 ### Current supported development environment
 
 - Windows 10 or Windows 11, x64.
-- Node.js **22.12 or newer**.
+- Node.js **22.18 or newer**.
 - npm with the lockfile honored.
 - Git for source checkout and Act-mode Git capabilities.
 - Optional: Ollama for entirely local model execution.
@@ -307,7 +307,18 @@ npm run dev
 
 ### Install a release
 
-When signed releases are available, download them only from the repository's [GitHub Releases](https://github.com/munesoft/gideon-ai/releases) page and verify the published checksum. Version `0.1.0` currently produces an unsigned development installer, so Windows SmartScreen warnings are expected. Production release artifacts must not be advertised until the remaining Step 8 gates pass.
+From [GitHub Releases](https://github.com/munesoft/gideon-ai/releases/latest), download either:
+
+- `Gideon-0.2.0-win-x64.zip`: extract it anywhere and run `Gideon.exe`.
+- `Gideon-Setup-0.2.0.exe`: an installer with shortcuts and an uninstaller. It needs no administrator rights.
+
+Compare the file with `SHA256SUMS.txt` on the release page:
+
+```powershell
+Get-FileHash .\Gideon-0.2.0-win-x64.zip
+```
+
+Neither file is code-signed, so Windows may show "Windows protected your PC". If the hash matches, choose **More info**, then **Run anyway**.
 
 ## Using Gideon AI
 
@@ -321,12 +332,10 @@ When signed releases are available, download them only from the repository's [Gi
 
 ### Configure a model
 
-1. Open **System Center**.
-2. Add a provider profile.
-3. Choose the provider and model or run model discovery.
-4. Enter the credential when required.
-5. Gideon tests the connection before storing the encrypted secret.
-6. Select the default profile and request limits.
+1. Open Settings with the gear icon or `Ctrl+,`.
+2. Choose a provider and paste its API key, if it needs one.
+3. Choose **Discover** and pick a model, or type a model name.
+4. Choose **Test & save**. The key is stored only if the test works.
 
 For no cloud calls, enable local-only mode and use Ollama. Local-only mode rejects cloud providers rather than silently falling back to them.
 
@@ -345,11 +354,11 @@ Use Ask for conversation and analysis. Review citations, generated code, and str
 
 ### Build a mission or automation
 
-Create a mission from a desired outcome, review and edit its dependency plan, set budgets, then approve execution. Completed work can become a workflow. Use dry run before activation. Folder triggers must use approved roots; webhooks bind to loopback; sensitive unattended work remains approval-gated.
+Create a mission from a desired outcome, review and edit its dependency plan, set budgets, then approve execution. Completed work can become a workflow. Use a dry run first, activate it, then switch on live runs when you want its trigger to do the work. Folder triggers must use approved roots; webhooks bind to loopback; sensitive unattended work remains approval-gated.
 
 ### Manage memory
 
-Choose short-term, workspace, or user scope. Sensitive records require explicit consent. Inspect provenance and retention before saving. Pin, edit, export, expire, or delete records at any time. No-memory mode prevents new contextual memory use for the temporary session.
+Choose short-term, workspace, or user scope. Sensitive records require explicit consent. Inspect provenance and retention before saving. Pin, edit, export, expire, or delete records at any time. Gideon uses them in a chat only while Memory is switched on in the message box.
 
 ## Development
 
@@ -380,7 +389,7 @@ npm run dev
 | `npm run security:deps` | Fail on high-severity npm dependency advisories |
 | `npm run build` | Type-check and build production main, preload, utility, and renderer bundles |
 | `npm run package:dir` | Build an unpacked Windows application in `dist/win-unpacked/` |
-| `npm run package` | Build the unpacked application and NSIS installer |
+| `npm run package` | Build the unpacked application, the portable zip, and the NSIS installer |
 | `npm run verify:packaged` | Launch and smoke-test the packaged executable |
 | `npm run generate:icons` | Regenerate Windows and PNG icons from project sources |
 
@@ -408,13 +417,11 @@ npm run test:e2e
 npm run security:deps
 ```
 
-The latest repository audit before this README update passed:
+For 0.2.0 these passed:
 
-- 23 Vitest files and 152 unit/integration/security tests.
-- 9 Playwright Electron tests.
-- Strict TypeScript for both Node/Electron and web/renderer projects.
-- Production electron-vite build.
-- npm high-severity dependency audit with zero reported vulnerabilities.
+- 227 unit, integration, and security tests, including every provider adapter against a local mock server.
+- 15 Playwright tests that drive the real application, and the same agent flow on the packaged executable.
+- Strict TypeScript, lint, the production build, and the dependency audit gate (no high or critical advisories).
 
 The tests include IPC contracts, sender validation, secret redaction, prompt-injection fixtures, approval replay and race behavior, workspace traversal and symlink defenses, command composition blocking, cancellation, provider/runtime recovery, database migrations, encrypted lifecycle operations, missions, workflows, memory, extensions, observability, operating-system policy, accessibility semantics, splash rotation, and packaged startup.
 
@@ -430,11 +437,12 @@ npm run package
 Expected development artifacts:
 
 - `dist/win-unpacked/Gideon.exe` — unpacked application executable.
-- `dist/Gideon-Setup-0.1.0.exe` — per-user NSIS development installer.
+- `dist/Gideon-0.2.0-win-x64.zip` — portable application.
+- `dist/Gideon-Setup-0.2.0.exe` — per-user NSIS installer.
 
 The packaging allowlist includes compiled `out/` bundles, production dependencies—including **Munesoft Agent**—application icons, and startup media. Tests, logs, local databases, credentials, development source, and private source maps are excluded.
 
-See [docs/PACKAGING.md](docs/PACKAGING.md) for installer behavior and verification. The current artifact is unsigned. Final publication still requires a Windows signing certificate, signed update manifests, release channels, rollback protection, checksums, SBOM generation, scanning, and clean-machine acceptance.
+See [docs/PACKAGING.md](docs/PACKAGING.md) for installer behavior and verification. The current artifact is unsigned. Final publication still requires a Windows signing certificate, signed update manifests, release channels, rollback protection, scanning, and clean-machine acceptance.
 
 ## Data, privacy, and recovery
 
@@ -481,6 +489,7 @@ gideon-ai/
 ├── scripts/                    Reproducible project utilities
 ├── src/
 │   ├── main/
+│   │   ├── agent/              Chat engine, tools, provider routing, mission and workflow runners
 │   │   ├── capabilities/       File, command, Git, browser, workflow, and extension authority
 │   │   ├── data/               SQLite database, migrations, repositories, lifecycle services
 │   │   ├── ipc/                Trusted-sender, schema-validated IPC registrars
@@ -493,11 +502,12 @@ gideon-ai/
 │   │   └── os-integration.ts   Lens, tray, shortcuts, deep links, notifications, shutdown
 │   ├── preload/                Frozen, validated renderer bridge
 │   ├── renderer/               React interface, stores, accessibility, and secure rendering
-│   ├── runtime/                Restartable utility-process Munesoft Agent runtime
+│   ├── runtime/                Restartable utility process: agent loop and provider adapters
 │   └── shared/                 Zod contracts and process-neutral domain schemas
 ├── tests/                       Vitest unit, integration, recovery, and security suites
 ├── tests-e2e/                   Playwright Electron and packaged-app suites
 ├── voices/                      Intro and rotating startup voice audio
+├── CHANGELOG.md                 What changed in each version
 ├── AGENT_LOCK.md                Cooperative coding-agent write lock and ownership registry
 ├── HANDOVER.md                  Multi-agent collaboration protocol and handover ledger
 ├── TASKS.md                     Authoritative eight-bundle implementation checklist
@@ -633,7 +643,6 @@ Never claim production readiness while Step 8, independent security review, sign
 - Acquire and configure a Windows code-signing certificate.
 - Sign application, installer, child executables, and update artifacts.
 - Implement and verify signed automatic updates, release channels, and downgrade/rollback protection.
-- Produce checksums and a software bill of materials.
 - Run Defender and multi-engine artifact scans.
 - Test on a clean supported Windows machine without Node.js.
 - Verify provider setup, Ask, Act, approvals, denial, receipts, cancellation, restart, update, repair, and uninstall in the installed build.
@@ -643,9 +652,7 @@ Never claim production readiness while Step 8, independent security review, sign
 
 ### Additional product work tracked in `TASKS.md`
 
-- Provider-native multimodal request support.
 - Complete voice input/playback device selection and interruption coverage.
-- Provider-backed Ask/Act/approval end-to-end harness.
 - High-contrast and supported Windows display-scale testing.
 
 [`TASKS.md`](TASKS.md) is the authoritative checklist. Do not infer completion from this summary when the checkbox remains open.
@@ -654,6 +661,7 @@ Never claim production readiness while Step 8, independent security review, sign
 
 | Document | Audience and purpose |
 |---|---|
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each version, and how to upgrade |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Process boundaries, data flow, runtime, capabilities, and persistence |
 | [SECURITY.md](SECURITY.md) | Security invariants, approval policy, reporting, and release gate |
 | [THREAT_MODEL.md](THREAT_MODEL.md) | Threat actors, assets, boundaries, controls, and residual risks |

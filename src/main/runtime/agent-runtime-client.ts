@@ -20,6 +20,7 @@ export class AgentRuntimeClient {
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly queue: RuntimeRequest[] = [];
   private readonly activeRequestIds = new Set<string>();
+  private readonly unacknowledgedCancels = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly providerTests = new Map<string, { resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   private readonly intentionalExits = new WeakSet<UtilityProcess>();
   private readonly listeners = new Set<(event: AgentRuntimeClientEvent) => void>();
@@ -56,9 +57,10 @@ export class AgentRuntimeClient {
           this.emit({ type: "runtime-recovered" });
         }
       } else if (parsed.data.type === "provider-tested" || parsed.data.type === "provider-test-failed") {
-        this.finishProviderTest(parsed.data.requestId, parsed.data.type === "provider-tested");
+        this.finishProviderTest(parsed.data.requestId, parsed.data.type === "provider-test-failed" ? parsed.data.error ?? "The provider connection test failed." : null);
       } else if (["completed", "failed", "cancelled"].includes(parsed.data.type)) {
         this.activeRequestIds.delete(parsed.data.requestId);
+        if (parsed.data.type === "cancelled") this.clearCancelTimer(parsed.data.requestId);
       }
       this.emit(parsed.data);
     });
@@ -96,15 +98,16 @@ export class AgentRuntimeClient {
       const timer = setTimeout(() => {
         this.providerTests.delete(requestId);
         this.activeRequestIds.delete(requestId);
-        reject(new Error("Provider connection test timed out."));
-      }, 25_000);
+        this.send({ type: "cancel", requestId });
+        reject(new Error("The provider did not finish answering within 60 seconds. Check the model and base URL, or try again."));
+      }, 60_000);
       this.providerTests.set(requestId, { resolve, reject, timer });
       this.send({ type: "provider-test", requestId, provider });
     });
   }
 
-  decideApproval(approvalId: string, approved: boolean): void {
-    this.send({ type: "approval-decision", approvalId, approved });
+  decideApproval(approvalId: string, approved: boolean, reason?: string): void {
+    this.send({ type: "approval-decision", approvalId, approved, reason });
   }
 
   sendToolResult(toolCallId: string, result: unknown): void {
@@ -115,29 +118,34 @@ export class AgentRuntimeClient {
     this.send({ type: "tool-result", toolCallId, ok: false, error });
   }
 
+  /** Cancels one request and leaves the others running. An unresponsive runtime is restarted instead. */
   cancel(requestId: string): void {
-    this.activeRequestIds.delete(requestId);
-    this.queue.splice(0, this.queue.length, ...this.queue.filter((item) => !(item.type === "chat" && item.requestId === requestId)));
-    this.restartNow();
+    if (!this.activeRequestIds.delete(requestId)) return;
+    const queued = this.queue.findIndex((item) => item.type === "chat" && item.requestId === requestId);
+    if (queued !== -1) { this.queue.splice(queued, 1); return; }
+    if (!this.child) return;
+    this.send({ type: "cancel", requestId });
+    this.unacknowledgedCancels.set(requestId, setTimeout(() => {
+      this.unacknowledgedCancels.delete(requestId);
+      // Killing the process without marking the exit intentional lets normal crash recovery fail the other requests cleanly.
+      this.child?.kill();
+    }, 3_000));
   }
 
   stop(): void {
     this.shuttingDown = true;
     if (this.restartTimer) clearTimeout(this.restartTimer);
     this.restartTimer = null;
+    for (const requestId of [...this.unacknowledgedCancels.keys()]) this.clearCancelTimer(requestId);
     this.queue.length = 0;
     this.activeRequestIds.clear();
     this.rejectProviderTests("The agent runtime stopped during the provider connection test.");
     this.killCurrentChild();
   }
 
-  private restartNow(): void {
-    if (this.restartTimer) clearTimeout(this.restartTimer);
-    this.restartTimer = null;
-    this.killCurrentChild();
-    this.recovery.markHealthy();
-    this.recoveryPending = false;
-    this.start();
+  private clearCancelTimer(requestId: string): void {
+    clearTimeout(this.unacknowledgedCancels.get(requestId));
+    this.unacknowledgedCancels.delete(requestId);
   }
 
   private killCurrentChild(): void {
@@ -151,6 +159,7 @@ export class AgentRuntimeClient {
 
   private scheduleRecovery(): void {
     if (this.shuttingDown || this.restartTimer) return;
+    for (const requestId of [...this.unacknowledgedCancels.keys()]) this.clearCancelTimer(requestId);
     const requestIds = [...this.activeRequestIds];
     this.activeRequestIds.clear();
     this.rejectProviderTests("The agent runtime stopped during the provider connection test.");
@@ -183,14 +192,14 @@ export class AgentRuntimeClient {
     for (const listener of this.listeners) listener(event);
   }
 
-  private finishProviderTest(requestId: string, succeeded: boolean): void {
+  private finishProviderTest(requestId: string, error: string | null): void {
     const pending = this.providerTests.get(requestId);
     if (!pending) return;
     clearTimeout(pending.timer);
     this.providerTests.delete(requestId);
     this.activeRequestIds.delete(requestId);
-    if (succeeded) pending.resolve();
-    else pending.reject(new Error("Provider connection test failed. Check the API key, model, and provider availability."));
+    if (error === null) pending.resolve();
+    else pending.reject(new Error(error));
   }
 
   private rejectProviderTests(message: string): void {

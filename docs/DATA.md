@@ -6,9 +6,9 @@ All Gideon data lives inside Electron's per-user `userData` directory:
 
 | Platform | Location |
 |---|---|
-| Windows | `%APPDATA%\gideon-desktop` |
-| macOS | `~/Library/Application Support/gideon-desktop` |
-| Linux | `~/.config/gideon-desktop` |
+| Windows | `%APPDATA%\gideon-ai-desktop` |
+| macOS | `~/Library/Application Support/gideon-ai-desktop` |
+| Linux | `~/.config/gideon-ai-desktop` |
 
 Inside that directory:
 

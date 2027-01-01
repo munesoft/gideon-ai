@@ -1,11 +1,21 @@
 import { join, resolve } from "node:path";
-import { app, BrowserWindow, dialog, protocol, shell } from "electron";
+import { app, BrowserWindow, dialog, protocol, session, shell } from "electron";
 import { GideonDatabase } from "./data/database";
-import { ActionReceiptRepository, ConversationRepository, MessageRepository, ProviderRepository, WorkspaceScopeRepository } from "./data/repositories";
-import { registerAppIpc, setChatEventObserver } from "./ipc/register-app-ipc";
+import { ActionReceiptRepository, ConversationRepository, MessageRepository, ProviderRepository, TaskConversationRepository, WorkspaceScopeRepository } from "./data/repositories";
+import { registerAppIpc, sendChatEvent, setChatEventObserver } from "./ipc/register-app-ipc";
 import { registerSystemIpc } from "./ipc/register-system-ipc";
-import { registerMissionIpc } from "./ipc/register-mission-ipc";
-import { registerExtensionIpc } from "./ipc/register-extension-ipc";
+import { registerMissionIpc, webhookSecretReference } from "./ipc/register-mission-ipc";
+import { mcpTokenReference, registerExtensionIpc } from "./ipc/register-extension-ipc";
+import { agentTools } from "./agent/agent-tools";
+import { ChatEngine } from "./agent/chat-engine";
+import { mcpAgentTools, skillTool } from "./agent/extension-tools";
+import { MissionRunner, type TaskConversations } from "./agent/mission-runner";
+import { runsLocally } from "./agent/provider-selection";
+import { ProviderService } from "./agent/provider-service";
+import { WorkflowRunner } from "./agent/workflow-runner";
+import { WorkspaceSession } from "./agent/workspace-session";
+import { BrowserCapability } from "./capabilities/browser-capability";
+import { McpConnections } from "./capabilities/mcp-connections";
 import { MemoryRepository, MissionRepository, WorkflowRepository } from "./data/mission-repositories";
 import { McpServerRepository, PluginKeyRepository, PluginRepository, SettingsRepository, TraceRepository } from "./data/extension-repositories";
 import { cleanupInterruptedAtomicWrites, LifecycleService } from "./data/lifecycle-service";
@@ -40,6 +50,7 @@ let workflowRepositoryRef: WorkflowRepository | null = null;
 let osIntegration: OsIntegration | null = null;
 let splashController: SplashController | null = null;
 let traceServiceRef: TraceService | null = null;
+let engineRef: ChatEngine | null = null;
 let mainWindowReadyToShow = false;
 
 const iconPath = (): string => app.isPackaged
@@ -62,7 +73,9 @@ protocol.registerSchemesAsPrivileged([{ scheme: "gideon-media", privileges: { st
 
 const singleInstance = app.requestSingleInstanceLock();
 if (!singleInstance) app.quit();
-if (process.defaultApp && process.argv[1]) app.setAsDefaultProtocolClient("gideon", process.execPath, [resolve(process.argv[1])]);
+// A test profile must not take over the user's gideon:// links.
+if (process.env.GIDEON_USER_DATA) { /* Leave the system registration alone. */ }
+else if (process.defaultApp && process.argv[1]) app.setAsDefaultProtocolClient("gideon", process.execPath, [resolve(process.argv[1])]);
 else app.setAsDefaultProtocolClient("gideon");
 
 function createWindow(): void {
@@ -177,8 +190,19 @@ function recoverRenderer(window: BrowserWindow): void {
   }, decision.retryInMs);
 }
 
+// Gideon's own pages only copy text and listen to the microphone for dictation. Everything else is refused.
+const allowedPermissions = new Set(["clipboard-sanitized-write", "media"]);
+function restrictPermissions(): void {
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
+    const usesCamera = "mediaTypes" in details && (details.mediaTypes?.includes("video") ?? false);
+    callback(allowedPermissions.has(permission) && !usesCamera);
+  });
+  session.defaultSession.setPermissionCheckHandler((_contents, permission) => allowedPermissions.has(permission));
+}
+
 app.whenReady().then(() => {
   app.setAppUserModelId("com.munesoft.gideon");
+  restrictPermissions();
   splashController = new SplashController({
     introDir: mediaDir("intro"), voicesDir: mediaDir("voices"),
     rotationStatePath: join(app.getPath("userData"), "splash-rotation.json"),
@@ -202,28 +226,70 @@ app.whenReady().then(() => {
   // Recover from interrupted atomic writes left behind by a crash before repositories are used.
   cleanupInterruptedAtomicWrites([app.getPath("userData"), workspaceRecoveryRoot]);
   const unregisterSystem = registerSystemIpc(database.startupStatus);
-  const unregisterApp = registerAppIpc({
-    window: mainWindow,
-    providers: new ProviderRepository(database.connection),
-    conversations: new ConversationRepository(database.connection),
-    messages: new MessageRepository(database.connection),
-    receipts: new ActionReceiptRepository(database.connection),
-    workspaceScopes: workspaceScopeRepository,
-    vault,
-    workspaceRecoveryRoot,
-    browserArtifactRoot,
-    runtime,
-    guards: {
-      beforeChat: () => teamService.assertWithinQuota("request"),
-      onProviderSave: (provider) => teamService.assertProviderAllowed(provider),
+  const window = mainWindow;
+  const providers = new ProviderRepository(database.connection), conversations = new ConversationRepository(database.connection);
+  const messages = new MessageRepository(database.connection), receipts = new ActionReceiptRepository(database.connection);
+  const taskConversationRepository = new TaskConversationRepository(database.connection);
+  const missionRepository=new MissionRepository(database.connection),workflowRepository=new WorkflowRepository(database.connection),memoryRepository=new MemoryRepository(database.connection);
+  missionRepositoryRef = missionRepository; workflowRepositoryRef = workflowRepository;
+  const mcpServers = new McpServerRepository(database.connection), plugins = new PluginRepository(database.connection);
+  const mcpConnections = new McpConnections({ version: app.getVersion(), accessToken: (serverId) => vault.get(mcpTokenReference(serverId)) });
+  const browser = new BrowserCapability(window, browserArtifactRoot);
+  const workspaceSession = new WorkspaceSession(workspaceScopeRepository, workspaceRecoveryRoot);
+  const engine = new ChatEngine({
+    runtime, providers, conversations, messages, receipts, browser,
+    credential: (reference) => vault.get(reference),
+    tools: () => [
+      ...agentTools, ...mcpAgentTools(mcpServers.list(), mcpConnections),
+      ...skillTool(plugins.list().filter((plugin) => plugin.status === "enabled").flatMap((plugin) => plugins.manifest(plugin.id) ?? [])),
+    ],
+    emit: (event) => sendChatEvent(window, event),
+    beforeRun: () => teamService.assertWithinQuota("request"),
+    providerAllowed: (provider) => {
+      try { teamService.assertProviderAllowed(provider.provider, runsLocally(provider)); return true; } catch { return false; }
     },
+  });
+  engineRef = engine;
+  const providerService = new ProviderService({
+    providers, vault, test: (provider) => runtime.testProvider(provider),
+    assertAllowed: (provider, local) => teamService.assertProviderAllowed(provider, local),
+  });
+  const taskConversations: TaskConversations = {
+    open: (ownerId, title) => {
+      const existing = taskConversationRepository.get(ownerId);
+      if (existing) return existing;
+      const { id } = conversations.create(title);
+      taskConversationRepository.set(ownerId, id);
+      return id;
+    },
+  };
+  const missionRunner = new MissionRunner({
+    missions: missionRepository, engine, conversations: taskConversations, workspace: () => workspaceSession.current,
+    onUpdate: ({ status, report }) => {
+      if (status === "running") return;
+      traceServiceRef?.record({ category: "workflow", name: "mission", status: status === "failed" ? "error" : "ok", attributes: { status } });
+      osIntegration?.notifyMissionUpdate(status, report);
+    },
+  });
+  const workflowRunner = new WorkflowRunner({
+    workflows: workflowRepository, engine, conversations: taskConversations,
+    workspace: (path) => path ? workspaceSession.forPath(path) : workspaceSession.current,
+    notify: (title, body) => osIntegration?.notify(title, body),
+    onFinished: ({ status }, workflow) => {
+      traceServiceRef?.record({ category: "workflow", name: "run", status: status === "failed" ? "error" : "ok", attributes: { status, workflow: workflow.name } });
+      osIntegration?.notify(status === "completed" ? "Automation completed" : "Automation failed", workflow.name);
+    },
+  });
+  missionRunner.recover();
+  workflowRepository.recoverInterruptedRuns();
+  const unregisterApp = registerAppIpc({
+    window, providers, providerService, conversations, messages, receipts, memories: memoryRepository,
+    workspaceScopes: workspaceScopeRepository, workspaceSession, engine, onWorkspacesChanged: () => refreshWorkflowTriggers(),
   });
   const unregisterTeam = registerTeamIpc({
     window: mainWindow, team: teamService, lifecycle: lifecycleService, vault,
     recoveryRoots: [workspaceRecoveryRoot, browserArtifactRoot],
   });
-  const missionRepository=new MissionRepository(database.connection),workflowRepository=new WorkflowRepository(database.connection),memoryRepository=new MemoryRepository(database.connection);
-  missionRepositoryRef = missionRepository; workflowRepositoryRef = workflowRepository;
   const settingsRepository = new SettingsRepository(database.connection);
   const traceService = new TraceService(new TraceRepository(database.connection));
   traceServiceRef = traceService;
@@ -239,8 +305,7 @@ app.whenReady().then(() => {
   osIntegration.apply(settingsRepository.getOsSettings());
   const unregisterExtension = registerExtensionIpc({
     window: mainWindow,
-    mcpServers: new McpServerRepository(database.connection),
-    plugins: new PluginRepository(database.connection),
+    mcpServers, plugins, mcpConnections, vault,
     pluginKeys: new PluginKeyRepository(database.connection),
     settings: settingsRepository, traces: traceService, osIntegration,
     appVersion: app.getVersion(),
@@ -266,15 +331,23 @@ app.whenReady().then(() => {
       if (event.receipt.risk !== "low") teamService.audit("approval", `tool-${event.receipt.status}`, `${event.receipt.toolName}: ${event.receipt.summary}`);
     }
   });
-  const refreshWorkflowTriggers=()=>workflowTriggers.start(workflowRepository.list(),(workflow,input)=>{const run=workflowRepository.createRun(workflow.id,true,input);workflowRepository.finishRun(run.id,"dry-run",[`Unattended ${String(input.trigger)} trigger validated; side effects await foreground approval.`],{trigger:input.trigger});},workspaceScopeRepository.list().map(scope=>scope.path));
+  const refreshWorkflowTriggers = (): void => workflowTriggers.start(
+    workflowRepository.list(), (workflow, input) => workflowRunner.trigger(workflow, input), workspaceScopeRepository.list().map((scope) => scope.path),
+    {
+      webhookSecret: (workflow) => vault.get(webhookSecretReference(workflow.id)),
+      onError: (workflow, message) => {
+        traceService.record({ category: "workflow", name: "trigger", status: "error", attributes: { workflow: workflow.name, detail: message } });
+        osIntegration?.notify("An automation trigger could not start", `${workflow.name}: ${message}`);
+      },
+    },
+  );
   const unregisterMission = registerMissionIpc(mainWindow,missionRepository,workflowRepository,memoryRepository,refreshWorkflowTriggers,{
-    onMission: (status, report) => { traceService.record({ category: "workflow", name: "mission", status: status === "failed" ? "error" : "ok", attributes: { status } }); osIntegration?.notifyMissionUpdate(status, report); },
-    onWorkflowRun: (status, workflowName) => { traceService.record({ category: "workflow", name: "run", status: status === "failed" ? "error" : "ok", attributes: { status, workflow: workflowName } }); osIntegration?.notify(status === "completed" ? "Automation completed" : "Automation failed", workflowName); },
+    missionRunner, workflowRunner, vault, taskConversation: (ownerId) => taskConversationRepository.get(ownerId),
     beforeMissionCreate: () => { teamService.assertWithinQuota("mission"); teamService.recordUsage(0, 0, 1); },
   });
   refreshWorkflowTriggers();
   runtime.start();
-  unregisterIpc = () => { unregisterSystem(); unregisterApp(); unregisterMission(); unregisterExtension(); unregisterTeam(); setChatEventObserver(null); };
+  unregisterIpc = () => { unregisterSystem(); unregisterApp(); unregisterMission(); unregisterExtension(); unregisterTeam(); engine.dispose(); workflowRunner.stop(); browser.dispose(); void mcpConnections.closeAll(); setChatEventObserver(null); };
   osIntegration.handleArgv(process.argv.slice(1));
 
   app.on("activate", () => {
@@ -291,7 +364,7 @@ app.on("before-quit", (event) => {
   const activeWorkflowRuns = workflowRepositoryRef?.list()
     .flatMap((workflow) => workflowRepositoryRef?.listRuns(workflow.id) ?? [])
     .filter((run) => run.status === "running").length ?? 0;
-  const activity = { runningMissions, activeWorkflowRuns, pendingApprovals: 0 };
+  const activity = { runningMissions, activeWorkflowRuns, pendingApprovals: engineRef?.pendingApprovals().length ?? 0 };
   if (!shouldConfirmShutdown(activity)) return;
   event.preventDefault();
   void dialog.showMessageBox(mainWindow, {
@@ -319,6 +392,7 @@ app.on("will-quit", () => {
   osIntegration = null;
   unregisterIpc?.();
   unregisterIpc = null;
+  engineRef = null;
   runtime.stop();
   workflowTriggers.stop();
   database?.close();

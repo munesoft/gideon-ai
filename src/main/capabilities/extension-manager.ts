@@ -38,7 +38,7 @@ export function verifySignedPlugin(value: string, trustedPublicKeys: string[]): 
   if (manifestIntegrity(manifest) !== parsed.integrity) throw new Error("The plugin failed its integrity check: the manifest does not match its hash.");
   if (!trustedPublicKeys.includes(parsed.publicKey)) throw new Error("The plugin is signed by an untrusted publisher. Add the publisher's key under plugin trust first.");
   const publicKey = `-----BEGIN PUBLIC KEY-----\n${parsed.publicKey}\n-----END PUBLIC KEY-----\n`;
-  let valid = false;
+  let valid: boolean;
   try { valid = verifySignature(null, Buffer.from(parsed.integrity, "utf8"), publicKey, Buffer.from(parsed.signature, "base64")); }
   catch { valid = false; }
   if (!valid) throw new Error("The plugin signature is invalid. The file may have been tampered with.");
@@ -86,49 +86,19 @@ const scopeViolation = (server: McpServer): string | null => {
   return null;
 };
 
-export async function checkMcpServerHealth(server: McpServer, fetchImpl: typeof fetch = fetch): Promise<{ state: "healthy" | "unreachable"; detail: string }> {
-  if (server.transport === "stdio") {
+/** Approved servers are checked with a real connection. An unapproved command is never run, only looked for. */
+export async function checkMcpServerHealth(server: McpServer, clientFactory: McpClientFactory): Promise<{ state: "healthy" | "unreachable"; detail: string }> {
+  if (!server.approved && server.transport === "stdio") {
     return existsSync(server.endpoint)
-      ? { state: "healthy", detail: "The configured command exists. Tools are discovered when the server is enabled." }
-      : { state: "unreachable", detail: "The configured command path does not exist on this machine." };
+      ? { state: "healthy", detail: "The command exists. Approve the server to test the connection." }
+      : { state: "unreachable", detail: "Gideon does not run unapproved commands. Approve the server to test the connection." };
   }
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8_000);
-    const response = await fetchImpl(server.endpoint, {
-      method: "POST", signal: controller.signal, headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
-    });
-    clearTimeout(timer);
-    return response.ok
-      ? { state: "healthy", detail: `The server answered with status ${response.status}.` }
-      : { state: "unreachable", detail: `The server answered with status ${response.status}.` };
-  } catch {
-    return { state: "unreachable", detail: "The server did not answer within 8 seconds." };
+    const { tools } = await clientFactory({ ...server, approved: true }).listTools();
+    return { state: "healthy", detail: `Connected. The server offers ${tools.length} tool${tools.length === 1 ? "" : "s"}.` };
+  } catch (error) {
+    return { state: "unreachable", detail: (error instanceof Error ? error.message : "The server did not answer.").slice(0, 500) };
   }
-}
-
-function defaultMcpClient(server: McpServer, fetchImpl: typeof fetch): McpClient {
-  const rpc = async (method: string, params?: Record<string, unknown>): Promise<unknown> => {
-    if (server.transport === "stdio") throw new Error("Stdio MCP discovery requires the server to be launched from an approved command scope.");
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10_000);
-    try {
-      const response = await fetchImpl(server.endpoint, {
-        method: "POST", signal: controller.signal, headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      });
-      if (!response.ok) throw new Error(`The MCP server answered ${method} with status ${response.status}.`);
-      return (await response.json() as { result?: unknown }).result;
-    } finally { clearTimeout(timer); }
-  };
-  return {
-    async listTools() {
-      const result = await rpc("tools/list") as { tools?: McpToolListing[] } | undefined;
-      return { tools: Array.isArray(result?.tools) ? result.tools : [] };
-    },
-    async callTool(input) { return rpc("tools/call", input); },
-  };
 }
 
 function classifyToolCapability(tool: McpToolListing): DiscoveredTool["capability"] {
@@ -139,16 +109,21 @@ function classifyToolCapability(tool: McpToolListing): DiscoveredTool["capabilit
   return "read";
 }
 
+/** Keeps the input schema the model needs, unless it is missing or unreasonably large. */
+function boundedSchema(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value) && JSON.stringify(value).length <= 20_000 ? value as Record<string, unknown> : undefined;
+}
+
 /**
  * Discovers an approved MCP server's tools through the framework MCPDiscovery layer and returns
  * them with their schema-derived capability so the user can review before enabling. Tools whose
  * inferred capability is outside the server's granted scopes are filtered out of the registry.
  */
-export async function discoverMcpTools(server: McpServer, clientFactory?: McpClientFactory, fetchImpl: typeof fetch = fetch): Promise<DiscoveredTool[]> {
+export async function discoverMcpTools(server: McpServer, clientFactory: McpClientFactory): Promise<DiscoveredTool[]> {
   if (!server.approved) throw new Error("Approve this MCP server's capability request before discovering tools.");
   const violation = scopeViolation(server);
   if (violation) throw new Error(violation);
-  const client = (clientFactory ?? ((target: McpServer) => defaultMcpClient(target, fetchImpl)))(server);
+  const client = clientFactory(server);
   const registry = new ToolRegistry();
   const discovery = new MCPDiscovery({ prefix: true });
   discovery.add(server.name, client);
@@ -166,6 +141,7 @@ export async function discoverMcpTools(server: McpServer, clientFactory?: McpCli
     return {
       name: entry.name, description: (listing.description ?? "").slice(0, 2_000),
       source: entry.server, capability: classifyToolCapability(listing),
+      tool: listing.name, inputSchema: boundedSchema(listing.inputSchema),
     };
   });
 }

@@ -18,7 +18,8 @@ describe("keyboard navigation", () => {
 });
 
 describe("renderer accessibility contract", () => {
-  const source = readFileSync(resolve(__dirname, "../src/renderer/src/App.tsx"), "utf8");
+  const source = ["App.tsx", "components/ProviderSettings.tsx", "components/ApprovalCard.tsx"]
+    .map((file) => readFileSync(resolve(__dirname, "../src/renderer/src", file), "utf8")).join("\n");
 
   it("keeps the skip link and semantic primary content target", () => {
     expect(source).toContain('href="#main-content"');

@@ -1,24 +1,32 @@
 # Known issues and limitations
 
-_Updated 2026-07-12 for 0.1.0 (development preview)._
+_Updated 2027-01-01 for 0.2.0._
 
-## Not yet available (planned in TASKS.md Step 8)
+## Release status
 
-- **The installer is unsigned.** `npm run package` produces a working Windows installer (see [PACKAGING.md](PACKAGING.md)), but code signing, signed auto-update, checksums, and SBOM land in Step 8 — expect a SmartScreen warning until then.
-- Clean-machine acceptance testing, upgrade, and repair verification land in Step 8 (install/uninstall and the packaged splash experience are verified on the development machine).
-- Playback-history preservation **across upgrades** awaits the Step 8 update flow (it is verified across launches).
+- **Nothing is code-signed.** Windows SmartScreen will warn about the installer and the portable app. Check the published SHA-256 first.
+- There are no automatic updates. Download new versions from the releases page.
+- It has not been tested on a clean computer, and there has been no independent security review.
 
-## Known limitations
+## Providers
 
-- **Multimodal input**: image attachments are described to the model, not yet sent as native multimodal content for capable providers.
-- **Voice**: dictation and playback rely on runtime speech APIs; availability varies by platform. There is no wake word.
-- **Playwright Electron end-to-end tests** are not yet part of the suite; boundary coverage is source-validated and unit/integration level. Independent third-party security review is still pending (tracked in TASKS.md §14/§15 and THREAT_MODEL.md residual risks).
-- **Cloud sync transport**: sync is end-to-end encrypted file envelopes today; no hosted relay exists yet, so syncing means moving the envelope file yourself.
-- **Remote approvals** are recorded and decided inside the app; push delivery to a second device requires the future cloud transport.
-- **Stdio MCP servers** can be configured and health-checked, but tool discovery currently requires the HTTP transport.
-- **safeStorage scope**: on Windows, credentials are protected per OS user; other software running as the same user could request decryption (see THREAT_MODEL.md).
-- Cost figures are estimates from public price tables, not provider invoices.
+- The adapters are tested against local mock servers built from each provider's documentation. They have not been run against the paid services with real keys.
+- Cost is unknown for models that have no published price in Gideon and no cost in the provider's reply.
+
+## Agent, missions, and automations
+
+- Commands are limited to the workspace's `test`, `lint`, `typecheck`, and `build` scripts.
+- A `git push` blocks the window until Git finishes.
+- Automations run only while Gideon is open. The tray icon keeps it running.
+- "Parallel" steps in an automation are logged but do nothing. Steps run one at a time.
+- Temporary chats are deleted after each reply, so a second message starts fresh.
+
+## Other
+
+- Dictation uses Chromium's speech service, which is usually unavailable in Electron. Playback uses Windows voices.
+- Sync is an encrypted file you move yourself. There is no hosted service, and remote approvals do not reach a second device.
+- Windows protects saved keys per user account. Other software running as you could ask Windows to decrypt them (see [THREAT_MODEL.md](../THREAT_MODEL.md)).
 
 ## Reporting
 
-Export safe diagnostics (System Center → Observability) and attach `gideon-diagnostics.json` — never `secrets.vault.json` or screenshots with keys.
+Export diagnostics from System Center → Observability and attach `gideon-diagnostics.json`. Never share `secrets.vault.json` or a screenshot that shows a key.

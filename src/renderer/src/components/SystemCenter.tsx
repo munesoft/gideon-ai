@@ -4,16 +4,18 @@ import type {
 } from "@shared/extension-contracts";
 import type { RemoteApproval, SelectiveDeleteInput, TeamState } from "@shared/team-contracts";
 
+import { messageFrom } from "../text";
+import { McpServerForm } from "./McpServerForm";
+import type { TextPromptRequest } from "./TextPrompt";
+
 type SystemTab = "skills" | "extensions" | "observability" | "teams" | "data" | "system";
 type OsSettingsView = OsSettings & { activeLensShortcut: string | null };
-
-function messageFrom(value: unknown): string { return value instanceof Error ? value.message : "An unexpected Gideon error occurred."; }
 
 /**
  * The System Center: curated Skill Dock, MCP server and plugin management with capability
  * review, the local observability views, and operating-system integration settings.
  */
-export function SystemCenter({ onClose }: { onClose: () => void }) {
+export function SystemCenter({ onClose, onPrompt }: { onClose: () => void; onPrompt: (request: TextPromptRequest) => void }) {
   const [tab, setTab] = useState<SystemTab>("skills");
   const [skills, setSkills] = useState<SkillDockEntry[]>([]);
   const [servers, setServers] = useState<McpServer[]>([]);
@@ -31,6 +33,7 @@ export function SystemCenter({ onClose }: { onClose: () => void }) {
   const [passphrase, setPassphrase] = useState("");
   const [dataPassphrase, setDataPassphrase] = useState("");
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [editingServer, setEditingServer] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -93,7 +96,9 @@ export function SystemCenter({ onClose }: { onClose: () => void }) {
 
       {tab === "extensions" && <div className="system-center__body" role="tabpanel" aria-label="Extensions">
         <h3>MCP servers</h3>
-        {!servers.length && <p className="system-center__lede">No MCP servers configured. Install one from the Skill Dock to begin.</p>}
+        <p className="system-center__lede">MCP servers give Gideon more tools in Act mode, missions, and automations. Add one, approve it, discover its tools, then enable it. Gideon still asks before each tool call.</p>
+        <details className="system-install" open={!servers.length || undefined}><summary>Add an MCP server</summary>
+          <McpServerForm key={servers.length} onSave={(input) => act(() => window.gideon.saveMcpServer(input), `Added ${input.name}. Approve it, then discover its tools.`)} /></details>
         {servers.map((server) => <article key={server.id} className="system-row system-row--stack">
           <div className="system-row__head">
             <div><strong>{server.name}</strong><small>{server.transport} · {server.endpoint}</small></div>
@@ -102,6 +107,7 @@ export function SystemCenter({ onClose }: { onClose: () => void }) {
           </div>
           <p className="system-row__scopes">Scopes — files: {server.scopes.files.join(", ") || "none"} · network: {server.scopes.network.join(", ") || "none"} · commands: {server.scopes.commands.join(", ") || "none"} · secrets: never</p>
           <p className="system-row__scopes">Health: {server.health.state}{server.health.checkedAt ? ` (${new Date(server.health.checkedAt).toLocaleTimeString()})` : ""} — {server.health.detail}</p>
+          {editingServer === server.id && <McpServerForm server={server} onCancel={() => setEditingServer(null)} onSave={(input) => act(async () => { await window.gideon.saveMcpServer(input); setEditingServer(null); }, `Saved ${input.name}. It needs a new review before it can be used.`)} />}
           {server.discoveredTools.length > 0 && <details><summary>{server.discoveredTools.length} discovered tools</summary>
             <ul className="system-tool-list">{server.discoveredTools.map((tool) => <li key={tool.name}><strong>{tool.name}</strong> <em>{tool.capability}</em> {tool.description}</li>)}</ul>
           </details>}
@@ -111,6 +117,7 @@ export function SystemCenter({ onClose }: { onClose: () => void }) {
             {server.enabled && <button type="button" onClick={() => void act(() => window.gideon.mcpServerAction({ id: server.id, action: "disable" }), `Disabled ${server.name}.`)}>Disable</button>}
             <button type="button" onClick={() => void act(() => window.gideon.mcpServerAction({ id: server.id, action: "check-health" }), `Checked ${server.name}.`)}>Check health</button>
             {server.approved && <button type="button" onClick={() => void act(() => window.gideon.mcpServerAction({ id: server.id, action: "discover" }), `Discovered tools on ${server.name}.`)}>Discover tools</button>}
+            <button type="button" onClick={() => setEditingServer(editingServer === server.id ? null : server.id)}>Edit</button>
             <button type="button" className="danger-action" onClick={() => void act(() => window.gideon.mcpServerAction({ id: server.id, action: "remove" }), `Removed ${server.name}.`)}>Remove</button>
           </div>
         </article>)}
@@ -203,7 +210,7 @@ export function SystemCenter({ onClose }: { onClose: () => void }) {
         {team.mode === "team" && <>
           <h3>Shared workspaces</h3>
           {team.sharedWorkspaces.map((workspace) => <article key={workspace.id} className="system-row"><div><strong>{workspace.name}</strong><small>{workspace.members.map((member) => `${member.email} (${member.role})`).join(", ")}</small></div></article>)}
-          <div className="system-row__actions"><button type="button" onClick={() => { const name = window.prompt("Shared workspace name"); if (name?.trim()) void act(() => window.gideon.shareWorkspace(name.trim()), "Shared workspace created."); }}>Create shared workspace</button></div>
+          <div className="system-row__actions"><button type="button" onClick={() => { onPrompt({ title: "Shared workspace name", action: "Create", onSubmit: (name) => void act(() => window.gideon.shareWorkspace(name), "Shared workspace created.") }); }}>Create shared workspace</button></div>
         </>}
         <h3>Remote approvals</h3>
         {!remoteApprovals.length && <p className="system-center__lede">Approval requests raised for remote review will appear here with an expiry.</p>}

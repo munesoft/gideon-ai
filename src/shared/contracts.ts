@@ -9,6 +9,9 @@ import type {
   SelectiveDeleteInput, SharedWorkspace, TeamState, WorkspaceMemberInput,
 } from "./team-contracts";
 import type { SplashDoneInput, SplashMedia } from "./splash-contracts";
+import { providerNameSchema, type ProviderName } from "./provider-catalog";
+
+export { providerNameSchema, type ProviderName };
 
 export const IPC_CHANNELS = {
   systemSnapshot: "system:get-snapshot",
@@ -16,6 +19,7 @@ export const IPC_CHANNELS = {
   providersList: "providers:list",
   providerSave: "provider:save",
   providerActivate: "provider:activate",
+  providerDelete: "provider:delete",
   providerModelsDiscover: "provider-models:discover",
   conversationsList: "conversations:list",
   conversationsArchivedList: "conversations:archived-list",
@@ -38,10 +42,12 @@ export const IPC_CHANNELS = {
   workspaceScopeRevoke: "workspace-scope:revoke",
   workspaceUndoLast: "workspace:undo-last",
   approvalDecide: "approval:decide",
+  approvalsPending: "approvals:pending",
   receiptsList: "receipts:list",
   missionsList: "missions:list", missionCreate: "mission:create", missionCommand: "mission:command", missionPlanUpdate: "mission:plan-update",
   workflowsList: "workflows:list", workflowSave: "workflow:save", workflowRun: "workflow:run", workflowRunsList: "workflow-runs:list",
-  workflowExport: "workflow:export", workflowImport: "workflow:import",
+  workflowExport: "workflow:export", workflowImport: "workflow:import", workflowDelete: "workflow:delete", workflowWebhookDetails: "workflow:webhook-details",
+  taskConversationGet: "task-conversation:get",
   memoriesList: "memories:list", memorySave: "memory:save", memoryDelete: "memory:delete", memorySearch: "memory:search",
   memoryUpdate: "memory:update", memoryExport: "memory:export",
   mcpServersList: "mcp-servers:list", mcpServerSave: "mcp-server:save", mcpServerAction: "mcp-server:action",
@@ -87,23 +93,25 @@ export const systemSnapshotSchema = z.object({
 
 export type SystemSnapshot = z.infer<typeof systemSnapshotSchema>;
 
-export const providerNameSchema = z.enum([
-  "openai",
-  "claude",
-  "gemini",
-  "mistral",
-  "openrouter",
-  "ollama",
-]);
+export const providerLimits = {
+  maxTokens: { min: 64, max: 128_000, default: 8_192 },
+  timeoutMs: { min: 5_000, max: 600_000, default: 120_000 },
+} as const;
+const maxTokensSchema = z.number().int().min(providerLimits.maxTokens.min).max(providerLimits.maxTokens.max);
+const timeoutMsSchema = z.number().int().min(providerLimits.timeoutMs.min).max(providerLimits.timeoutMs.max);
 
 export const providerConfigurationSchema = z.object({
   id: z.uuid(),
   provider: providerNameSchema,
-  model: z.string().trim().min(1).max(120),
+  label: z.string().trim().max(60).nullable().default(null),
+  model: z.string().trim().min(1).max(200),
+  /** Null uses the provider's built-in endpoint. */
+  baseUrl: z.string().max(500).nullable().default(null),
   hasCredential: z.boolean(),
-  temperature: z.number().min(0).max(2),
-  maxTokens: z.number().int().min(64).max(32_000),
-  timeoutMs: z.number().int().min(5_000).max(300_000),
+  /** Null leaves the sampling temperature to the provider. */
+  temperature: z.number().min(0).max(2).nullable(),
+  maxTokens: maxTokensSchema,
+  timeoutMs: timeoutMsSchema,
   localOnly: z.boolean(),
   failureCount: z.number().int().nonnegative(),
   circuitOpenUntil: z.iso.datetime().nullable(),
@@ -112,11 +120,13 @@ export const providerConfigurationSchema = z.object({
 
 export const saveProviderInputSchema = z.object({
   provider: providerNameSchema,
-  model: z.string().trim().min(1).max(120),
+  label: z.string().trim().max(60).nullish(),
+  model: z.string().trim().min(1).max(200),
+  baseUrl: z.string().trim().max(500).nullish(),
   apiKey: z.string().trim().max(500).optional(),
-  temperature: z.number().min(0).max(2).default(0.25),
-  maxTokens: z.number().int().min(64).max(32_000).default(2_048),
-  timeoutMs: z.number().int().min(5_000).max(300_000).default(60_000),
+  temperature: z.number().min(0).max(2).nullable().default(null),
+  maxTokens: maxTokensSchema.default(providerLimits.maxTokens.default),
+  timeoutMs: timeoutMsSchema.default(providerLimits.timeoutMs.default),
   localOnly: z.boolean().default(false),
 });
 
@@ -124,11 +134,20 @@ export const activateProviderInputSchema = z.object({ id: z.uuid() });
 export const discoverProviderModelsInputSchema = z.object({
   provider: providerNameSchema,
   apiKey: z.string().trim().max(500).optional(),
+  baseUrl: z.string().trim().max(500).nullish(),
+});
+export const modelDetailsSchema = z.object({
+  id: z.string().min(1).max(200), name: z.string().max(200).optional(), contextLength: z.number().int().positive().optional(),
+  vision: z.boolean().optional(), tools: z.boolean().optional(),
+  inputPrice: z.number().nonnegative().optional(), outputPrice: z.number().nonnegative().optional(),
 });
 export const providerModelDiscoverySchema = z.object({
   provider: providerNameSchema,
-  models: z.array(z.string().min(1)).max(1_000),
+  models: z.array(z.string().min(1)).max(2_000),
   source: z.enum(["provider", "fallback"]),
+  details: z.array(modelDetailsSchema).max(2_000).default([]),
+  /** Why live discovery failed, when it did. */
+  error: z.string().max(1_000).nullable().default(null),
 });
 
 export const conversationSchema = z.object({
@@ -142,6 +161,14 @@ export const conversationSchema = z.object({
 
 export const messageRoleSchema = z.enum(["user", "assistant"]);
 
+export const attachmentLimits = { perMessage: 6, maxBytes: 5 * 1_048_576 } as const;
+export const imageAttachmentSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  mimeType: z.enum(["image/png", "image/jpeg", "image/webp", "image/gif"]),
+  /** Base64 image bytes without a data URL prefix. */
+  data: z.string().min(4).max(Math.ceil(attachmentLimits.maxBytes / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+});
+
 export const messageSchema = z.object({
   id: z.uuid(),
   conversationId: z.uuid(),
@@ -149,6 +176,7 @@ export const messageSchema = z.object({
   content: z.string(),
   status: z.enum(["complete", "failed"]),
   createdAt: z.iso.datetime(),
+  attachments: z.array(imageAttachmentSchema).max(attachmentLimits.perMessage).optional(),
 });
 
 export const createConversationInputSchema = z.object({
@@ -168,14 +196,18 @@ export const conversationTransferSchema = z.object({
     role: messageRoleSchema,
     content: z.string().max(200_000),
     status: z.enum(["complete", "failed"]),
+    attachments: z.array(imageAttachmentSchema).max(attachmentLimits.perMessage).optional(),
   })).max(10_000),
 });
 
 export const startChatInputSchema = z.object({
   conversationId: z.uuid(),
-  content: z.string().trim().min(1).max(50_000),
+  content: z.string().trim().min(1).max(200_000),
   mode: z.enum(["ask", "act"]).default("ask"),
   systemInstruction: z.string().trim().max(8_000).optional(),
+  images: z.array(imageAttachmentSchema).max(attachmentLimits.perMessage).default([]),
+  /** Opt-in: adds relevant saved memories to the request. */
+  useMemory: z.boolean().default(false),
 });
 
 export const requestIdSchema = z.object({ requestId: z.uuid() });
@@ -193,6 +225,8 @@ export const approvalDecisionSchema = z.object({
   approvalId: z.uuid(),
   decision: z.enum(["approve", "deny"]),
   confirmation: z.string().max(1_000).optional(),
+  /** Also allow this tool for the rest of the current run. Only honored when the request offered it. */
+  allowForRun: z.boolean().optional(),
 });
 
 export const actionReceiptSchema = z.object({
@@ -220,7 +254,15 @@ export const approvalRequestSchema = z.object({
   before: z.string().optional(),
   after: z.string().optional(),
   confirmationPhrase: z.string().min(1).optional(),
+  canAllowForRun: z.boolean().optional(),
+  /** What asked for this action when it is not the open conversation, such as a mission. */
+  origin: z.string().max(200).optional(),
 });
+
+const approvalRequestedEventSchema = z.object({
+  type: z.literal("approval_requested"), requestId: z.uuid(), conversationId: z.uuid(), approval: approvalRequestSchema,
+});
+export const pendingApprovalsSchema = z.array(approvalRequestedEventSchema);
 
 export const chatEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("started"), requestId: z.uuid(), conversationId: z.uuid() }),
@@ -228,7 +270,11 @@ export const chatEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("completed"), requestId: z.uuid(), conversationId: z.uuid(), message: messageSchema }),
   z.object({ type: z.literal("cancelled"), requestId: z.uuid(), conversationId: z.uuid() }),
   z.object({ type: z.literal("failed"), requestId: z.uuid(), conversationId: z.uuid(), error: z.string() }),
-  z.object({ type: z.literal("approval_requested"), requestId: z.uuid(), conversationId: z.uuid(), approval: approvalRequestSchema }),
+  z.object({
+    type: z.literal("progress"), requestId: z.uuid(), conversationId: z.uuid(),
+    step: z.number().int().positive(), phase: z.enum(["thinking", "writing", "tools"]),
+  }),
+  approvalRequestedEventSchema,
   z.object({ type: z.literal("tool_started"), requestId: z.uuid(), conversationId: z.uuid(), toolName: z.string(), summary: z.string() }),
   z.object({ type: z.literal("tool_output"), requestId: z.uuid(), conversationId: z.uuid(), stream: z.enum(["stdout", "stderr"]), content: z.string().max(16_384) }),
   z.object({ type: z.literal("tool_completed"), requestId: z.uuid(), conversationId: z.uuid(), receipt: actionReceiptSchema }),
@@ -236,16 +282,20 @@ export const chatEventSchema = z.discriminatedUnion("type", [
     type: z.literal("usage_report"), requestId: z.uuid(), conversationId: z.uuid(),
     provider: providerNameSchema, model: z.string(), inputTokens: z.number().int().nonnegative(),
     outputTokens: z.number().int().nonnegative(), estimatedCostUsd: z.number().nonnegative(),
+    /** Where the cost came from. "unknown" means no published price was available, not that it was free. */
+    costSource: z.enum(["provider", "estimate", "local", "unknown"]).default("unknown"),
   }),
-  z.object({ type: z.literal("provider_fallback"), requestId: z.uuid(), conversationId: z.uuid(), provider: providerNameSchema, model: z.string() }),
+  z.object({ type: z.literal("provider_fallback"), requestId: z.uuid(), conversationId: z.uuid(), provider: providerNameSchema, model: z.string(), reason: z.string().optional() }),
   z.object({ type: z.literal("runtime_restarting"), attempt: z.number().int().positive(), retryInMs: z.number().int().nonnegative() }),
   z.object({ type: z.literal("runtime_recovered") }),
   z.object({ type: z.literal("runtime_unavailable") }),
 ]);
 
-export type ProviderName = z.infer<typeof providerNameSchema>;
 export type ProviderConfiguration = z.infer<typeof providerConfigurationSchema>;
-export type SaveProviderInput = z.infer<typeof saveProviderInputSchema>;
+export type SaveProviderInput = z.input<typeof saveProviderInputSchema>;
+export type ModelDetails = z.infer<typeof modelDetailsSchema>;
+export type ImageAttachment = z.infer<typeof imageAttachmentSchema>;
+export type PendingApprovalEvent = z.infer<typeof approvalRequestedEventSchema>;
 export type ProviderModelDiscovery = z.infer<typeof providerModelDiscoverySchema>;
 export type Conversation = z.infer<typeof conversationSchema>;
 export type Message = z.infer<typeof messageSchema>;
@@ -260,7 +310,8 @@ export interface GideonDesktopApi {
   listProviders(): Promise<ProviderConfiguration[]>;
   saveProvider(input: SaveProviderInput): Promise<ProviderConfiguration>;
   activateProvider(id: string): Promise<ProviderConfiguration>;
-  discoverProviderModels(provider: ProviderName, apiKey?: string): Promise<ProviderModelDiscovery>;
+  deleteProvider(id: string): Promise<void>;
+  discoverProviderModels(provider: ProviderName, apiKey?: string, baseUrl?: string | null): Promise<ProviderModelDiscovery>;
   listConversations(): Promise<Conversation[]>;
   listArchivedConversations(): Promise<Conversation[]>;
   createConversation(title?: string): Promise<Conversation>;
@@ -273,14 +324,17 @@ export interface GideonDesktopApi {
   exportConversation(conversationId: string): Promise<boolean>;
   importConversation(): Promise<Conversation | null>;
   listMessages(conversationId: string): Promise<Message[]>;
-  startChat(conversationId: string, content: string, mode?: "ask" | "act", systemInstruction?: string): Promise<{ requestId: string }>;
+  startChat(conversationId: string, content: string, mode?: "ask" | "act", systemInstruction?: string, options?: { images?: ImageAttachment[]; useMemory?: boolean }): Promise<{ requestId: string }>;
   cancelChat(requestId: string): Promise<void>;
   selectWorkspace(): Promise<Workspace | null>;
   listWorkspaceScopes(): Promise<Workspace[]>;
   activateWorkspaceScope(id: string): Promise<Workspace>;
   revokeWorkspaceScope(id: string): Promise<void>;
   undoLastWorkspaceChange(conversationId: string): Promise<ActionReceipt>;
-  decideApproval(approvalId: string, decision: "approve" | "deny", confirmation?: string): Promise<void>;
+  decideApproval(approvalId: string, decision: "approve" | "deny", confirmation?: string, allowForRun?: boolean): Promise<void>;
+  listPendingApprovals(): Promise<PendingApprovalEvent[]>;
+  /** The conversation that holds a mission's or automation's work, when it has run. */
+  getTaskConversation(ownerId: string): Promise<string | null>;
   listReceipts(conversationId: string): Promise<ActionReceipt[]>;
   listMissions(): Promise<Mission[]>;
   createMission(input: CreateMissionInput): Promise<Mission>;
@@ -292,6 +346,8 @@ export interface GideonDesktopApi {
   listWorkflowRuns(workflowId: string): Promise<WorkflowRun[]>;
   exportWorkflow(workflowId:string):Promise<string>;
   importWorkflow(value:string):Promise<WorkflowDefinition>;
+  deleteWorkflow(workflowId: string): Promise<void>;
+  getWorkflowWebhook(workflowId: string): Promise<{ url: string; header: string; secret: string }>;
   listMemories(): Promise<MemoryRecord[]>;
   saveMemory(input: SaveMemoryInput): Promise<MemoryRecord>;
   deleteMemory(id: string): Promise<void>;

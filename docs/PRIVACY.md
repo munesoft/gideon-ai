@@ -1,6 +1,6 @@
 # Gideon privacy policy
 
-_Applies to the Gideon desktop application. Last updated: 2026-07-12._
+_Applies to the Gideon desktop application. Last updated: 2027-01-01._
 
 ## The short version
 
@@ -12,7 +12,8 @@ Everything listed in [DATA.md](DATA.md), all inside your OS user profile. Provid
 
 ## What leaves your device
 
-- **Prompts and selected context** go to the AI provider you configured, under that provider's privacy terms, only when you send a message. Local-only mode prevents all cloud provider calls.
+- **Prompts and selected context** go to the AI provider you configured, under that provider's privacy terms, when you send a message, run a mission, or when an automation you switched to live runs. In Act mode this includes the files, command output, and web pages the agent reads. If that provider fails, Gideon may use another connection you saved, and says so. Local-only mode prevents all cloud provider calls.
+- **Saved memories** are sent with a message only when you switch on Memory. Sensitive memories are only sent to a model on this computer.
 - **Tool calls** you approved go to MCP servers you enabled, limited by their granted scopes.
 - **Nothing else.** Traces, receipts, memory, audit logs, and quota counters are local. Diagnostics leave only when you export the file yourself, and they are redacted.
 

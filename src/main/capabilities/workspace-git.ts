@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
 const maxOutputBytes = 512 * 1024;
@@ -15,8 +16,9 @@ export function gitPublicationPolicy(operation: GitPublicationOperation): { risk
 export class WorkspaceGit {
   readonly root: string;
   constructor(root: string) {
-    this.root = resolve(root);
-    const repositoryRoot = resolve(this.run(["rev-parse", "--show-toplevel"]).trim());
+    // The native form also expands Windows 8.3 short names, which Git reports in full.
+    this.root = realpathSync.native(resolve(root));
+    const repositoryRoot = realpathSync.native(resolve(this.run(["rev-parse", "--show-toplevel"]).trim()));
     if (repositoryRoot.toLocaleLowerCase() !== this.root.toLocaleLowerCase()) {
       throw new Error("The active workspace must be the Git repository root.");
     }

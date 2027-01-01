@@ -1,6 +1,8 @@
 # Release notes
 
-## 0.1.0 (unreleased — development preview)
+Version 0.2.0 and later are described in the [changelog](../CHANGELOG.md).
+
+## 0.1.0 (development preview, source only)
 
 First feature-complete development build of the Gideon AI desktop core. A working unsigned development package and NSIS installer are available locally; the production release is not yet signed or independently accepted. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 

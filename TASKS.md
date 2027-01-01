@@ -314,7 +314,7 @@ The eight bundle checklists summarize the work. The detailed checklist below def
 - [x] Add regenerate, edit-and-resend, branch, and replay controls.
 - [x] Add file and image attachments.
 - [x] Add attachment extraction with file-size and content-type limits.
-- [ ] Add multimodal provider support.
+- [x] Add multimodal provider support. (Image input — 0.2.0.)
 - [ ] Add voice input, interruption, playback, and device selection.
 - [x] Add temporary conversations that do not persist.
 
@@ -502,7 +502,7 @@ The eight bundle checklists summarize the work. The detailed checklist below def
 - [x] Maintain strict TypeScript with no unchecked production errors.
 - [x] Maintain unit tests for contracts, repositories, capabilities, and policies.
 - [x] Add integration tests across renderer, preload, main, and utility boundaries.
-- [ ] Add Playwright Electron tests for Ask, Act, approval, denial, and cancellation flows. (Onboarding, System Center, and restart recovery are covered in `tests-e2e/`; the remaining flows need a mock provider harness.)
+- [x] Add Playwright Electron tests for Ask, Act, approval, denial, and cancellation flows. (`tests-e2e/agent.spec.ts` uses a local mock provider, and also runs on the packaged build.)
 - [x] Add Playwright Electron tests for onboarding and restart recovery.
 - [x] Add keyboard-only test coverage.
 - [x] Add screen-reader and focus-order testing.
@@ -538,12 +538,12 @@ The eight bundle checklists summarize the work. The detailed checklist below def
 - [ ] Acquire and configure a Windows code-signing certificate.
 - [ ] Sign the application executable, installer, and update artifacts.
 - [ ] Add signed automatic updates with release channels and rollback protection.
-- [ ] Generate checksums and a software bill of materials.
+- [x] Generate checksums and a software bill of materials. (Published with the 0.2.0 release.)
 - [ ] Run the packaged application on a clean Windows machine without Node.js installed.
 - [ ] Verify provider setup, Ask mode, workspace selection, Act-mode read, approved write, denied write, receipts, cancellation, restart, update, and uninstall in the packaged build.
 - [ ] Scan the installer and executable with Windows Defender and a multi-engine malware scanner.
 - [ ] Confirm there are no startup errors, missing modules, unsigned child processes, or credential-storage warnings.
-- [ ] Publish release notes, checksums, privacy documentation, known issues, and recovery instructions.
+- [x] Publish release notes, checksums, privacy documentation, known issues, and recovery instructions. (0.2.0 preview release.)
 - [ ] Produce and verify the final working Windows `.exe` installer and installed Gideon executable; record their exact paths and SHA-256 hashes in `RELEASE.md`.
 
 ## 18. Gideon startup splash screen and intro audio

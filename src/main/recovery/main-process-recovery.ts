@@ -71,7 +71,7 @@ export function installMainProcessRecovery(journal: MainRecoveryJournal): {
   const recover = (kind: MainFailureKind): void => {
     if (handlingFatal || shuttingDown) return;
     handlingFatal = true;
-    let shouldRelaunch = false;
+    let shouldRelaunch: boolean;
     try {
       const state = journal.record(kind);
       shouldRelaunch = journal.shouldRelaunch(state);

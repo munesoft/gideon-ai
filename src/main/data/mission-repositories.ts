@@ -28,12 +28,41 @@ export class MissionRepository {
     if(action==="branch") return this.create({objective:`${mission.objective} branch`,owner:mission.owner,providerOverride:mission.providerOverride,steps:mission.steps.map(s=>({title:s.title,description:s.description,dependencies:[],capabilityScope:s.capabilityScope,workspacePaths:s.workspacePaths})),budget:mission.budget},mission.id);
     if(action==="replay-checkpoint"){if(sequence===undefined)throw new Error("Checkpoint sequence required.");const cp=this.db.prepare("SELECT state_json FROM mission_checkpoints WHERE mission_id=? AND sequence=?").get(id,sequence) as {state_json:string}|undefined;if(!cp)throw new Error("Checkpoint not found.");const state=parse<Mission>(cp.state_json);this.restore(state);return this.get(id)!;}
     const statuses:Record<string,Mission["status"]>={ready:"ready",start:"running",pause:"paused",resume:"running",cancel:"cancelled",retry:"running"};
-    if(action==="complete-step"){if(!stepId)throw new Error("Step required.");const consumed={...mission.consumed,tokens:mission.consumed.tokens+100,tools:mission.consumed.tools+1,timeMs:mission.consumed.timeMs+1_000};if(consumed.tokens>mission.budget.tokens||consumed.tools>mission.budget.tools||consumed.timeMs>mission.budget.timeMs||consumed.costUsd>mission.budget.costUsd){this.db.prepare("UPDATE missions SET status='paused',report=?,updated_at=? WHERE id=?").run("Mission paused because its budget was reached.",at,id);this.checkpoint(id);return this.get(id)!;}this.db.prepare("UPDATE missions SET consumed_json=?,updated_at=? WHERE id=?").run(json(consumed),at,id);this.db.prepare("UPDATE mission_steps SET status='completed',progress=100,artifact=?,output=?,updated_at=? WHERE id=? AND mission_id=?").run(artifact??null,output??null,at,stepId,id);}
+    if(action==="complete-step"){if(!stepId)throw new Error("Step required.");const consumed={...mission.consumed,tools:mission.consumed.tools+1};if(consumed.tokens>mission.budget.tokens||consumed.tools>mission.budget.tools||consumed.timeMs>mission.budget.timeMs||consumed.costUsd>mission.budget.costUsd){this.db.prepare("UPDATE missions SET status='paused',report=?,updated_at=? WHERE id=?").run("Mission paused because its budget was reached.",at,id);this.checkpoint(id);return this.get(id)!;}this.db.prepare("UPDATE missions SET consumed_json=?,updated_at=? WHERE id=?").run(json(consumed),at,id);this.db.prepare("UPDATE mission_steps SET status='completed',progress=100,artifact=?,output=?,updated_at=? WHERE id=? AND mission_id=?").run(artifact??null,output??null,at,stepId,id);}
     else {const status=statuses[action];if(!status)throw new Error("Unsupported mission action.");this.db.prepare("UPDATE missions SET status=?,updated_at=? WHERE id=?").run(status,at,id);if(action==="retry")this.db.prepare("UPDATE mission_steps SET status='pending',retries=retries+1,updated_at=? WHERE mission_id=? AND status='failed' AND retries<max_retries").run(at,id);}
     const updated=this.get(id)!; if(updated.steps.length&&updated.steps.every(s=>s.status==="completed")){const artifacts=updated.steps.flatMap(s=>s.artifact?[s.artifact]:[]);this.db.prepare("UPDATE missions SET status='completed',report=?,updated_at=? WHERE id=?").run(`Completed ${updated.steps.length} verified steps for: ${updated.objective}${artifacts.length?`\nArtifacts: ${artifacts.join(", ")}`:""}`,at,id);} this.checkpoint(id); return this.get(id)!;
   }
   updatePlan(id:string, steps:MissionStep[]):Mission { const mission=this.get(id);if(!mission)throw new Error("Mission not found.");if(["completed","cancelled"].includes(mission.status))throw new Error("Closed mission plans cannot be edited.");for(const step of steps)this.db.prepare("UPDATE mission_steps SET title=?,description=?,dependencies_json=?,capability_scope=?,workspace_paths_json=?,updated_at=? WHERE id=? AND mission_id=?").run(step.title,step.description,json(step.dependencies),step.capabilityScope,json(step.workspacePaths),now(),step.id,id);this.checkpoint(id);return this.get(id)!; }
   checkpoint(id:string):number { const m=this.get(id);if(!m)return 0;const row=this.db.prepare("SELECT COALESCE(MAX(sequence),-1)+1 AS n FROM mission_checkpoints WHERE mission_id=?").get(id) as {n:number};this.db.prepare("INSERT INTO mission_checkpoints VALUES (?,?,?,?)").run(id,row.n,json(m),now());return row.n; }
+  setStatus(id: string, status: Mission["status"], report: string | null): Mission {
+    const mission = this.get(id);
+    if (!mission) throw new Error("Mission not found.");
+    const artifacts = mission.steps.flatMap((step) => step.artifact ? [step.artifact] : []);
+    const text = report ?? (status === "completed"
+      ? `Completed ${mission.steps.length} steps for: ${mission.objective}${artifacts.length ? `\nArtifacts: ${artifacts.join(", ")}` : ""}`
+      : mission.report);
+    this.db.prepare("UPDATE missions SET status=?,report=?,updated_at=? WHERE id=?").run(status, text, now(), id);
+    this.checkpoint(id);
+    return this.get(id)!;
+  }
+  startStep(id: string, stepId: string): void {
+    this.db.prepare("UPDATE mission_steps SET status='running',progress=0,updated_at=? WHERE id=? AND mission_id=?").run(now(), stepId, id);
+    this.checkpoint(id);
+  }
+  /** Records the real outcome and usage of one step. A "pending" status puts an interrupted step back in the queue. */
+  finishStep(id: string, stepId: string, result: { status: "completed" | "failed" | "pending"; output?: string; spent?: Mission["consumed"] }): void {
+    const mission = this.get(id);
+    if (!mission) throw new Error("Mission not found.");
+    const { consumed } = mission, { spent } = result;
+    if (spent) {
+      this.db.prepare("UPDATE missions SET consumed_json=?,updated_at=? WHERE id=?").run(json({
+        tokens: consumed.tokens + spent.tokens, costUsd: consumed.costUsd + spent.costUsd, tools: consumed.tools + spent.tools, timeMs: consumed.timeMs + spent.timeMs,
+      }), now(), id);
+    }
+    this.db.prepare("UPDATE mission_steps SET status=?,progress=?,output=COALESCE(?,output),updated_at=? WHERE id=? AND mission_id=?")
+      .run(result.status, result.status === "completed" ? 100 : 0, result.output?.slice(0, 20_000) ?? null, now(), stepId, id);
+    this.checkpoint(id);
+  }
   resumable():Mission[]{return this.list().filter(m=>["running","paused","failed"].includes(m.status));}
   private restore(m:Mission):void{this.db.prepare("UPDATE missions SET status=?,budget_json=?,consumed_json=?,report=?,updated_at=? WHERE id=?").run(m.status,json(m.budget),json(m.consumed),m.report,now(),m.id);for(const s of m.steps)this.db.prepare("UPDATE mission_steps SET status=?,progress=?,retries=?,artifact=?,output=?,updated_at=? WHERE id=?").run(s.status,s.progress,s.retries,s.artifact,s.output,now(),s.id);}
 }
@@ -47,6 +76,9 @@ export class WorkflowRepository {
   createRun(workflowId:string,dryRun:boolean,input:Record<string,unknown>,resume?:string):WorkflowRun{if(resume){const run=this.getRun(resume);if(!run||run.workflowId!==workflowId)throw new Error("Workflow checkpoint not found.");this.db.prepare("UPDATE workflow_runs SET status='running',completed_at=NULL WHERE id=?").run(resume);return this.getRun(resume)!;}const id=randomUUID(),at=now();this.db.prepare("INSERT INTO workflow_runs VALUES (?,?,?,?,?,?,?,?,?)").run(id,workflowId,dryRun?"dry-run":"running",dryRun?1:0,json(input),json([]),json({node:0,input}),at,null);return this.getRun(id)!;}
   finishRun(id:string,status:WorkflowRun["status"],log:string[],checkpoint:Record<string,unknown>):WorkflowRun{this.db.prepare("UPDATE workflow_runs SET status=?,log_json=?,checkpoint_json=?,completed_at=? WHERE id=?").run(status,json(log),json(checkpoint),now(),id);return this.getRun(id)!;}
   checkpointRun(id:string,log:string[],checkpoint:Record<string,unknown>):void{this.db.prepare("UPDATE workflow_runs SET log_json=?,checkpoint_json=? WHERE id=?").run(json(log),json(checkpoint),id);}
+  /** Runs cut off by a restart can be resumed from their checkpoint. */
+  recoverInterruptedRuns(): void { this.db.prepare("UPDATE workflow_runs SET status='paused' WHERE status='running'").run(); }
+  delete(id: string): boolean { return this.db.prepare("DELETE FROM workflows WHERE id=?").run(id).changes === 1; }
   listRuns(workflowId:string):WorkflowRun[]{return (this.db.prepare("SELECT * FROM workflow_runs WHERE workflow_id=? ORDER BY started_at DESC").all(workflowId) as Array<Record<string,unknown>>).map(toRun);}
   getRun(id:string):WorkflowRun|null{const r=this.db.prepare("SELECT * FROM workflow_runs WHERE id=?").get(id) as Record<string,unknown>|undefined;return r?toRun(r):null;}
 }

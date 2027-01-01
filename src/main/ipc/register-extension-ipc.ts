@@ -7,8 +7,8 @@ import {
 } from "@shared/extension-contracts";
 import {
   activatePluginManifest, checkMcpServerHealth, discoverMcpTools, installSkill, listSkillDock, verifySignedPlugin,
-  type McpClientFactory,
 } from "../capabilities/extension-manager";
+import type { McpConnections } from "../capabilities/mcp-connections";
 import type { McpServerRepository, PluginKeyRepository, PluginRepository, SettingsRepository } from "../data/extension-repositories";
 import type { TraceService } from "../observability/trace-service";
 import type { OsIntegration } from "../os-integration";
@@ -22,11 +22,15 @@ type Dependencies = {
   traces: TraceService;
   osIntegration: OsIntegration;
   appVersion: string;
-  mcpClientFactory?: McpClientFactory;
+  mcpConnections: McpConnections;
+  vault: { get(reference: string): string | null; set(reference: string, secret: string): void; delete(reference: string): void };
 };
 
+export const mcpTokenReference = (serverId: string): string => `mcp:${serverId}`;
+
 export function registerExtensionIpc(dependencies: Dependencies): () => void {
-  const { window, mcpServers, plugins, pluginKeys, settings, traces, osIntegration } = dependencies;
+  const { window, mcpServers, plugins, pluginKeys, settings, traces, osIntegration, mcpConnections, vault } = dependencies;
+  const connect = (server: Parameters<McpConnections["clientFor"]>[0]) => mcpConnections.clientFor(server);
   const channels = [
     IPC_CHANNELS.mcpServersList, IPC_CHANNELS.mcpServerSave, IPC_CHANNELS.mcpServerAction,
     IPC_CHANNELS.pluginsList, IPC_CHANNELS.pluginInstall, IPC_CHANNELS.pluginAction,
@@ -39,25 +43,37 @@ export function registerExtensionIpc(dependencies: Dependencies): () => void {
   ipcMain.handle(IPC_CHANNELS.mcpServersList, (event) => { trusted(event); return mcpServers.list(); });
   ipcMain.handle(IPC_CHANNELS.mcpServerSave, (event, value: unknown) => {
     trusted(event);
-    const input = saveMcpServerSchema.parse(value);
+    const { accessToken, ...input } = saveMcpServerSchema.parse(value);
     if (input.scopes.secrets) throw new Error("MCP servers can never receive secret access.");
     // Saving resets approval and enablement: any configuration change requires a fresh capability review.
-    return mcpServers.save(input);
+    const previous = input.id ? mcpServers.get(input.id) : null;
+    const server = mcpServers.save(input);
+    void mcpConnections.close(server.id);
+    if (accessToken) vault.set(mcpTokenReference(server.id), accessToken);
+    // A token is only kept for the address it was entered for.
+    else if (accessToken === "" || (previous && previous.endpoint !== server.endpoint)) vault.delete(mcpTokenReference(server.id));
+    return server;
   });
   ipcMain.handle(IPC_CHANNELS.mcpServerAction, async (event, value: unknown) => {
     trusted(event);
     const input = mcpServerActionSchema.parse(value);
     const server = mcpServers.get(input.id);
     if (!server) throw new Error("MCP server not found.");
-    if (input.action === "remove") { mcpServers.remove(input.id); return null; }
+    if (input.action === "remove") {
+      await mcpConnections.close(input.id);
+      vault.delete(mcpTokenReference(input.id));
+      mcpServers.remove(input.id);
+      return null;
+    }
     if (input.action === "approve") return mcpServers.setApproval(input.id, true);
     if (input.action === "enable") return mcpServers.setEnabled(input.id, true);
+    if (input.action === "disable") void mcpConnections.close(input.id);
     if (input.action === "disable") return mcpServers.setEnabled(input.id, false);
     if (input.action === "check-health") {
-      const health = await checkMcpServerHealth(server);
+      const health = await checkMcpServerHealth(server, connect);
       return mcpServers.setHealth(input.id, { ...health, checkedAt: new Date().toISOString() });
     }
-    const tools = await discoverMcpTools(server, dependencies.mcpClientFactory);
+    const tools = await discoverMcpTools(server, connect);
     traces.record({ category: "agent", name: "mcp-discovery", attributes: { server: server.name, tools: String(tools.length) } });
     return mcpServers.setDiscoveredTools(input.id, tools);
   });

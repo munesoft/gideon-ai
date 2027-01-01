@@ -14,7 +14,7 @@ By contributing, you agree that your contribution is licensed under [GNU Affero 
 
 ## Development setup
 
-Requirements: Windows 10/11, Node.js 22.12 or newer, npm, and Git.
+Requirements: Windows 10/11, Node.js 22.18 or newer, npm, and Git.
 
 ```powershell
 git clone https://github.com/munesoft/gideon-ai.git

@@ -12,6 +12,9 @@ export const discoveredToolSchema = z.object({
   description: z.string().max(2_000).default(""),
   source: z.string().min(1).max(200),
   capability: z.enum(["read", "write", "network", "command"]).default("read"),
+  /** The tool's own name and input schema on the server. Missing on lists saved before 0.2.0. */
+  tool: z.string().min(1).max(200).optional(),
+  inputSchema: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const mcpServerHealthSchema = z.object({
@@ -40,6 +43,8 @@ export const saveMcpServerSchema = z.object({
   transport: z.enum(["http", "stdio"]),
   endpoint: z.string().trim().min(1).max(500),
   scopes: mcpScopesSchema,
+  /** Optional bearer token for an HTTP server. Write-only: it goes to the encrypted vault. Empty removes it. */
+  accessToken: z.string().trim().max(4_000).optional(),
 });
 
 export const mcpServerActionSchema = z.object({

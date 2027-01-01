@@ -16,7 +16,7 @@ docs/         Decisions, data model and operational guidance
 
 The renderer is an untrusted presentation layer. It cannot import Node.js modules, read secrets, or invoke arbitrary IPC channels. The preload accepts only allowlisted calls and validates responses. The main process owns windows, permissions, secure storage and runtime lifecycle.
 
-Gideon runs `@munesoft/agent` model adapters in a restartable Electron utility process. Provider calls remain outside the renderer and off the main event loop. Cancelling an active response terminates and recreates this process.
+Model calls and the agent loop run in a restartable Electron utility process, outside the renderer and off the main event loop. Cancelling aborts that request's network call and its pending tool calls; other requests continue.
 
 Main, renderer, and utility failures use independent bounded restart policies. Main-process attempts are recorded atomically under Electron's `userData` directory to stop persistent crash loops. A renderer reload is allowed only a limited number of times before Gideon offers an explicit reload-or-quit recovery choice. Utility failures reject affected requests, report degraded runtime state, and restart with bounded backoff. Interrupted requests are never replayed automatically because they may contain side effects.
 
@@ -40,7 +40,15 @@ Provider configuration uses a test-before-persist transaction. The proposed cred
 
 Multiple provider profiles may be stored, while exactly one is the active default. Profiles also store request limits, local-only intent, failure count, and circuit-breaker cooldown state. The renderer receives only safe profile metadata and status. Credential references remain private to the main-process repository and are resolved through the encrypted vault only when testing, discovering models, or executing a request.
 
-Ask requests are routed from the active profile first, then through available non-cooling fallback profiles. Local-only profiles restrict routing to local providers. Usage reporting uses token and cost estimates derived from content length and provider price tables; prompt text is never included in the usage event.
+The active profile is always used first. Another is tried only after it fails for a reason that could be temporary or about availability, never after a tool has run, and never from a local model to a hosted one. Token counts come from the provider when reported. Cost is reported only when it is known. Prompt text is never included in the usage event.
+
+## Providers and the agent loop
+
+`src/shared/provider-catalog.ts` is the single list of providers: label, wire protocol, default address, suggested models, and known prices. `src/runtime/providers/` has one adapter for each wire protocol (OpenAI Responses, OpenAI-style chat completions, Anthropic Messages, Gemini Interactions, and Ollama) behind one `ModelProvider` interface. `http.ts` handles timeouts, retries before any content arrives, redirects, and error classification for all of them. These adapters are Gideon's own, because it needs streamed tool calls, provider-native replay, and cancellation across every provider.
+
+`src/runtime/agent-loop.ts` calls the model, runs the tools it asks for one at a time, returns the results, and repeats for up to 40 steps. Tools never run in this process: it sends each call to the main process, which validates the arguments, asks for approval, checks the single-use grant, runs the tool, and writes the receipt.
+
+In the main process, `ChatEngine` owns runs and approvals. Chat, `MissionRunner`, and `WorkflowRunner` all use it, so there is one path to every tool. `McpConnections` holds the live MCP clients.
 
 ## UI structure
 
@@ -48,7 +56,7 @@ The shell contains a navigation rail, workspace sidebar, mode switcher, conversa
 
 Assistant messages render through a sanitized Markdown component with GFM tables, safe links, highlighted copyable code, and expandable JSON result cards. Conversation management stays immutable by default: users can rename, archive, restore, delete, export, import, branch, regenerate from the last user turn, edit-and-resend a prompt, or replay a prompt in a branch.
 
-Composer attachments are extracted in the sandboxed renderer with size and type limits before being appended as bounded context. Temporary conversations use the normal runtime path during execution, then delete their backing SQLite rows after completion, failure, or cancellation.
+Text attachments are extracted in the sandboxed renderer with size and type limits, then appended as bounded context. Images are stored with the message and sent as native image input. Temporary conversations use the normal runtime path during execution, then delete their backing SQLite rows after completion, failure, or cancellation.
 
 ## Workspace capabilities
 
@@ -70,7 +78,7 @@ Every operator completion, denial, preview failure, stale or replayed approval, 
 
 Migration 7 adds missions, dependency-aware mission steps, versioned checkpoints, workflows, workflow runs, and scoped memories. Mission mutations checkpoint the entire reviewable state, enforce token/cost/tool/time budgets, preserve artifacts and reports, prevent conflicting parallel workspace paths, and can branch or replay without erasing later checkpoints. Running and paused records remain discoverable after restart.
 
-Automation definitions compile through the published framework `WorkflowBuilder` and execute through `Orchestrator`. Each run persists input, logs, status, and checkpoint state. Manual execution may perform validated nodes; unattended schedule, approved-folder, and loopback webhook triggers create safe dry-run records so sensitive side effects still require foreground approval. Import/export uses a versioned Gideon workflow envelope.
+Automation definitions compile through the published framework `WorkflowBuilder` and execute through `Orchestrator`. Each run persists input, logs, status, and checkpoint state. Agent nodes run through `ChatEngine`. Schedule, approved-folder, and loopback webhook triggers only log a dry run unless the user has switched on live runs for that automation, and every change still asks for approval. Import/export uses a versioned Gideon workflow envelope.
 
 `MemoryRepository` is bridged to the framework `MemoryLayer` while SQLite remains authoritative. Memories have explicit short-term, workspace, or user scope; provenance; consent; sensitivity; pinning; and expiration. Semantic retrieval uses deterministic local token hashing and cosine similarity, never cloud embeddings, then selects results within a visible estimated-token budget. Attachment content is explicitly labeled untrusted and cannot alter stored system instructions.
 

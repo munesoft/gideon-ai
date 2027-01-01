@@ -6,20 +6,21 @@ Gideon AI source code and original project assets are licensed under GNU Affero 
 
 | Package | Version | License |
 |---|---|---|
-| [@munesoft/agent](https://www.npmjs.com/package/@munesoft/agent) ([source](https://github.com/munesoft/agent)) | 3.3.4 | MIT |
-| react | 19.2.7 | MIT |
-| react-dom | 19.2.7 | MIT |
+| [@munesoft/agent](https://www.npmjs.com/package/@munesoft/agent) ([source](https://github.com/munesoft/agent)) | 4.0.0 | MIT |
+| @modelcontextprotocol/client | 2.6.0 | Apache-2.0 |
+| react | 19.3.1 | MIT |
+| react-dom | 19.3.1 | MIT |
 | react-markdown | 10.1.0 | MIT |
-| react-syntax-highlighter | 16.1.1 | MIT |
+| react-syntax-highlighter | 16.1.2 | MIT |
 | rehype-sanitize | 6.0.0 | MIT |
 | remark-gfm | 4.0.1 | MIT |
-| zod | 4.4.3 | MIT |
-| zustand | 5.0.14 | MIT |
-| Electron | 43.1.0 | MIT (bundles Chromium — BSD-style — and Node.js — MIT) |
+| zod | 4.6.7 | MIT |
+| zustand | 5.1.1 | MIT |
+| Electron | 45.8.3 | MIT (bundles Chromium — BSD-style — and Node.js — MIT) |
 
 ## Development dependencies (not shipped)
 
-ESLint 9 and plugins (MIT), TypeScript 5.9 (Apache-2.0), typescript-eslint (MIT), Vite 7 / electron-vite 5 / @vitejs/plugin-react (MIT), Vitest 4 (MIT), @types/* (MIT), globals (MIT).
+ESLint 10 and plugins (MIT), TypeScript 6 (Apache-2.0), typescript-eslint (MIT), Vite 8 / electron-vite 6 / @vitejs/plugin-react (MIT), Vitest 5 (MIT), Playwright (Apache-2.0), electron-builder (MIT), @types/* (MIT), globals (MIT).
 
 ## Assets
 

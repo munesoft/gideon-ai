@@ -2,7 +2,9 @@
 
 ## MCP servers
 
-Gideon connects to MCP servers over HTTP JSON-RPC (`ping`, `tools/list`, `tools/call`) or a stdio command path. Configure them in System Center → Extensions (or install curated presets from the Skill Dock).
+Gideon uses the official MCP client. A server is either an `http(s)` address that speaks Streamable HTTP, or a program on this computer that Gideon starts and talks to over stdio. Add one under System Center → Extensions, or start from a Skill Dock preset. An access token, if the server needs one, is kept in the encrypted vault. Local programs get a minimal environment without Gideon's credentials, but they run with your Windows permissions, so only add programs you trust.
+
+Enabled tools are available in Act mode, missions, and automations. Every call asks for approval.
 
 Lifecycle: **save → review capabilities → approve → discover tools → enable.** Any configuration change resets approval and enablement.
 
@@ -17,7 +19,7 @@ During discovery each tool is classified (`read`, `write`, `network`, `command`)
 
 ## Plugins
 
-Gideon plugins are **declarative documents, not code**. A plugin contributes prompt tools and workflow templates; it cannot execute JavaScript, reach the network, or touch credentials.
+Gideon plugins are **declarative documents, not code**. A plugin contributes prompt tools and workflow templates, which the agent can load as skills in Act mode; it cannot execute JavaScript, reach the network, or touch credentials.
 
 Manifest (`gideon-plugin`, schemaVersion 1):
 

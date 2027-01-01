@@ -123,7 +123,7 @@ export class OsIntegration {
     const requested = normalizeShortcut(settings.lensShortcut) ?? lensShortcutFallbacks[0];
     const candidates = [requested, ...lensShortcutFallbacks.filter((candidate) => candidate !== requested)];
     for (const candidate of candidates) {
-      let registered = false;
+      let registered: boolean;
       try { registered = globalShortcut.register(candidate, () => this.openLens()); } catch { registered = false; }
       if (registered) {
         this.registeredShortcut = candidate;
@@ -161,7 +161,7 @@ export class OsIntegration {
     } catch { /* Jump lists are a convenience; failure must not affect startup. */ }
   }
 
-  private handleLensAction(event: IpcMainInvokeEvent, value: unknown): void {
+  private async handleLensAction(event: IpcMainInvokeEvent, value: unknown): Promise<void> {
     const mainWindow = this.dependencies.getMainWindow();
     const fromLens = this.lensWindow && !this.lensWindow.isDestroyed() && event.sender.id === this.lensWindow.webContents.id;
     const fromMain = mainWindow && !mainWindow.isDestroyed() && event.sender.id === mainWindow.webContents.id;
@@ -171,7 +171,8 @@ export class OsIntegration {
     let attachmentContent: string | undefined;
     if (input.kind === "attach-clipboard") {
       attachmentName = "clipboard.txt";
-      attachmentContent = clipboard.readText().slice(0, 100_000);
+      // Electron 45 made clipboard reads asynchronous.
+      attachmentContent = (await clipboard.readText()).slice(0, 100_000);
     } else if (input.kind === "attach-screenshot" && mainWindow && !mainWindow.isDestroyed()) {
       attachmentName = `lens-screenshot-${Date.now()}.png`;
       void mainWindow.webContents.capturePage().then((image) => {

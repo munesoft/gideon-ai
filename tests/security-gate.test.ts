@@ -30,7 +30,7 @@ describe("IPC input schema hardening", () => {
     for (const [, schema] of schemas) for (const payload of hostile) expect(schema.safeParse(payload).success).toBe(false);
   });
   it("bounds oversized content", () => {
-    expect(startChatInputSchema.safeParse({ conversationId: crypto.randomUUID(), content: "a".repeat(60_000) }).success).toBe(false);
+    expect(startChatInputSchema.safeParse({ conversationId: crypto.randomUUID(), content: "a".repeat(200_001) }).success).toBe(false);
     expect(searchConversationsInputSchema.safeParse({ query: "a".repeat(300) }).success).toBe(false);
     expect(createAccountSchema.safeParse({ email: "a@b.co", displayName: "x", passphrase: "short" }).success).toBe(false);
   });

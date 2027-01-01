@@ -226,7 +226,7 @@ h1 { margin-bottom: 0; font-size: 20px; letter-spacing: -.02em; }
 .mission-workspace h2 { margin:4px 0 0;font-size:22px; }.mission-workspace > header > span { color:var(--muted);font-size:10px; }
 .mission-create,.automation-toolbar,.memory-graph > div { display:flex;flex-wrap:wrap;gap:8px; }.mission-create input,.mission-create textarea { flex:1 1 260px; }
 .mission-create,.automation-toolbar,.mission-card,.workflow-card,.memory-graph { padding:14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.025); }
-.constellation,.workflow-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px; }
+.mission-grid,.workflow-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px; }
 .mission-card ol { display:grid;gap:7px;padding-left:22px; }.mission-card li { padding:7px;border-left:2px solid var(--cyan); }.mission-card li input { width:100%;border:0;background:transparent;color:var(--text); }.mission-card li small { display:block;color:var(--faint); }
 .mission-card footer,.workflow-card footer { display:flex;flex-wrap:wrap;gap:7px;margin-top:10px; }
 .workflow-nodes { display:flex;flex-wrap:wrap;gap:6px;margin:12px 0; }.workflow-nodes span { padding:7px 9px;border:1px solid var(--line);border-radius:9px;color:var(--message); }.workflow-nodes small { display:block;color:var(--faint); }
@@ -406,3 +406,71 @@ h1 { margin-bottom: 0; font-size: 20px; letter-spacing: -.02em; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* 0.2.0: approvals, settings, missions, and automations */
+.modal-backdrop--top { z-index: 30; }
+.settings-card { max-height: calc(100vh - 48px); overflow: auto; }
+.text-prompt h2 { margin-bottom: 14px; font-size: 16px; letter-spacing: 0; }
+.text-prompt textarea { width: 100%; resize: vertical; padding: 11px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--input); color: var(--text); font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.approval-stack { position: sticky; bottom: 0; z-index: 5; width: min(760px, 100%); margin: 12px 0; }
+.approval-stack .approval-card { max-height: 70vh; overflow: auto; background: linear-gradient(145deg, rgba(255,190,105,.07), var(--approval)), var(--modal); }
+.approval-card__origin { margin: 10px 0 0; color: var(--cyan); font-size: 11px; }
+.approval-card__allow { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; color: var(--muted); font-size: 11px; }
+.message-images { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.message-images img { max-width: 220px; max-height: 180px; border: 1px solid var(--line); border-radius: 10px; object-fit: contain; }
+.field-warning { color: #ffc879 !important; }
+:root[data-theme="light"] .field-warning { color: #8a5200 !important; }
+.saved-providers ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.saved-provider { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--input); }
+.saved-provider--active { border-color: var(--cyan); }
+.saved-provider > span { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.saved-provider strong { color: var(--text); font-size: 11px; }
+.saved-provider small { overflow: hidden; color: var(--faint); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.saved-providers .saved-provider button { width: auto; padding: 6px 9px; font-size: 10px; }
+.saved-providers .saved-provider .danger-action { color: var(--danger); }
+.mission-workspace button { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted); font-size: 11px; }
+.mission-workspace button:not(:disabled):hover, .mission-workspace button:focus-visible { border-color: var(--cyan); color: var(--text); }
+.mission-workspace button[type="submit"] { border: 0; background: linear-gradient(135deg, var(--cyan), var(--blue)); color: #071017; font-weight: 700; }
+.mission-workspace .danger-action { color: var(--danger); }
+.mission-workspace input:not([type="checkbox"]), .mission-workspace select, .mission-workspace textarea { padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--input); color: var(--text); font-size: 12px; }
+.mission-workspace textarea { resize: vertical; }
+.mission-workspace details { min-width: 0; color: var(--muted); font-size: 11px; }
+.mission-workspace details p { white-space: pre-wrap; }
+.mission-workspace p { overflow-wrap: anywhere; font-size: 12px; }
+.mission-create { align-items: flex-end; }
+.mission-create details { flex: 1 1 100%; }
+.mission-limits { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 8px; }
+.mission-limits label, .automation-form > label:not(.checkbox-row), .automation-form__row label { display: grid; gap: 5px; color: var(--muted); font-size: 11px; }
+.mission-limits input { width: 110px; }
+.mission-card .mission-step { display: grid; gap: 5px; font-size: 12px; }
+.mission-card .mission-step input { border: 0; background: transparent; }
+.mission-step button { justify-self: start; }
+.mission-step--pending { border-left-color: var(--line-strong) !important; }
+.mission-step--failed { border-left-color: var(--danger) !important; }
+.run-status { flex: none; color: var(--muted); font-size: 11px; font-weight: 700; }
+.run-status--running { color: var(--blue); }
+.run-status--completed { color: var(--cyan); }
+.run-status--failed { color: var(--danger); }
+.automation-form { display: grid; gap: 11px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; }
+.automation-form__row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.automation-form__templates, .memory-graph .memory-graph__row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 11px; }
+.automation-form > button { justify-self: start; }
+.mission-workspace .checkbox-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--muted); font-size: 11px; }
+.memory-graph__row input:not([type="checkbox"]) { flex: 1 1 220px; }
+.workflow-card { min-width: 0; font-size: 12px; }
+.run-log { margin: 7px 0; padding-left: 17px; overflow-wrap: anywhere; }
+.webhook-details { margin: 10px 0; font-size: 11px; }
+.webhook-details dd { margin: 2px 0 8px; overflow-wrap: anywhere; user-select: all; }
+.mcp-form { display: grid; }
+.mcp-form__scopes { margin-top: 12px; }
+.settings-card .mcp-form .checkbox-row, .system-center .mcp-form .checkbox-row { display: flex; align-items: center; gap: 8px; margin-top: 7px; letter-spacing: 0; text-transform: none; }
+.gideon-shell { grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.gideon-shell > * { min-height: 0; }
+.workspace__topbar { flex-wrap: wrap; gap: 8px; height: auto; min-height: 66px; padding-block: 10px; }
+.topbar-actions { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.privacy-chip { white-space: nowrap; }
+.settings-card { scrollbar-width: thin; }
+.settings-card > footer .error-banner { flex: 1 1 100%; margin: 0; }
+.settings-card > footer { flex-wrap: wrap; position: sticky; bottom: -24px; margin: 18px -24px -24px; padding: 14px 24px; border-top: 1px solid var(--line); background: var(--modal); }
+.approval-card > pre { margin-top: 12px; white-space: pre-wrap; }
+:root[data-theme="light"] .approval-card header > span, :root[data-theme="light"] .risk-badge--medium { color: #8a5200; }

@@ -11,12 +11,12 @@ type FrameworkPackage = {
 
 export type RuntimeStatus = SystemSnapshot["runtime"];
 
-const require = createRequire(import.meta.url);
+const loadPackage = createRequire(import.meta.url);
 
 export function inspectAgentFramework(): RuntimeStatus {
   try {
-    const framework = require("@munesoft/agent") as FrameworkModule;
-    const packageMetadata = require("@munesoft/agent/package.json") as FrameworkPackage;
+    const framework = loadPackage("@munesoft/agent") as FrameworkModule;
+    const packageMetadata = loadPackage("@munesoft/agent/package.json") as FrameworkPackage;
     const providers = framework.listProviders?.() ?? [];
 
     return {

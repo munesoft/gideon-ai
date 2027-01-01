@@ -1,28 +1,160 @@
-import { useEffect, useState } from "react";
-import type { MemoryRecord, Mission, MissionStep, WorkflowDefinition } from "@shared/mission-contracts";
+import { useCallback, useEffect, useState } from "react";
+import type { Workspace } from "@shared/contracts";
+import type { Mission, MissionCommandInput, MissionStep, WorkflowDefinition, WorkflowRun } from "@shared/mission-contracts";
+import { messageFrom } from "../text";
+import { AutomationForm } from "./AutomationForm";
+import { MemoryGraph } from "./MemoryGraph";
+import type { TextPromptRequest } from "./TextPrompt";
 
-type Props={view:"mission"|"automate";workspaceId?:string};
-const budget={tokens:50_000,costUsd:10,tools:100,timeMs:3_600_000};
-const templates={research:"Research and synthesize",content:"Draft and review content",code:"Inspect and review code",report:"Collect evidence and report",support:"Triage and escalate support"} as const;
+type Props = {
+  view: "mission" | "automate";
+  workspace: Workspace | null;
+  scopes: Workspace[];
+  onAddWorkspace: () => void;
+  onOpenConversation: (id: string) => void;
+  onPrompt: (request: TextPromptRequest) => void;
+};
+const pollMs = 2_000;
 
-export function MissionWorkspace({view,workspaceId}:Props){
-  const [missions,setMissions]=useState<Mission[]>([]),[workflows,setWorkflows]=useState<WorkflowDefinition[]>([]),[memories,setMemories]=useState<MemoryRecord[]>([]);
-  const [objective,setObjective]=useState(""),[steps,setSteps]=useState("Understand objective\nExecute approved work\nVerify and report"),[error,setError]=useState<string|null>(null);
-  const [memoryText,setMemoryText]=useState(""),[scope,setScope]=useState<"short-term"|"workspace"|"user">("short-term"),[sensitive,setSensitive]=useState(false),[consent,setConsent]=useState(false),[noMemory,setNoMemory]=useState(false),[query,setQuery]=useState(""),[contextBudget,setContextBudget]=useState(2000),[contextTokens,setContextTokens]=useState(0);
-  const [workflowName,setWorkflowName]=useState("Gideon workflow"),[trigger,setTrigger]=useState<"manual"|"schedule"|"folder"|"webhook">("manual"),[runStatus,setRunStatus]=useState<Record<string,string>>({});
-  async function refresh(){const [a,b,c]=await Promise.all([window.gideon.listMissions(),window.gideon.listWorkflows(),window.gideon.listMemories()]);setMissions(a);setWorkflows(b);setMemories(c);}
-  useEffect(()=>{const timer=window.setTimeout(()=>void refresh().catch(e=>setError(String(e))),0);return()=>window.clearTimeout(timer);},[]);
-  async function createMission(){try{const lines=steps.split("\n").map(x=>x.trim()).filter(Boolean);const value=await window.gideon.createMission({objective,owner:"user",providerOverride:null,steps:lines.map(title=>({title,description:"",dependencies:[],capabilityScope:"approved-only",workspacePaths:[]})),budget});setMissions(x=>[value,...x]);setObjective("");}catch(e){setError(String(e));}}
-  async function command(m:Mission,action:"ready"|"start"|"pause"|"resume"|"cancel"|"retry"|"branch"|"complete-step",stepId?:string){try{await window.gideon.commandMission({missionId:m.id,action,stepId});await refresh();}catch(e){setError(String(e));}}
-  async function editStep(m:Mission,s:MissionStep,title:string){if(title===s.title)return;try{await window.gideon.updateMissionPlan(m.id,m.steps.map(x=>x.id===s.id?{...x,title}:x));await refresh();}catch(e){setError(String(e));}}
-  async function createWorkflow(kind:keyof typeof templates="research",sourceMissionId:string|null=null){try{const description=templates[kind],nodes=[{id:"start",type:"start" as const,label:"Start",config:{}},{id:"agent",type:"agent" as const,label:kind,config:{agent:"gideon",input:description}},{id:"approval",type:"approval" as const,label:"Review",config:{}},{id:"end",type:"end" as const,label:"End",config:{}}];const config=trigger==="schedule"?{timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,cron:"0 9 * * *"}:trigger==="folder"?{path:"."}:trigger==="webhook"?{secretRef:"webhook:configure"}:{};const w=await window.gideon.saveWorkflow({name:workflowName,description,status:"draft",trigger:{type:trigger,config},nodes,approvalPolicy:"always",sourceMissionId});setWorkflows(x=>[w,...x.filter(y=>y.id!==w.id)]);}catch(e){setError(String(e));}}
-  async function run(w:WorkflowDefinition,dryRun:boolean){try{const r=await window.gideon.runWorkflow({workflowId:w.id,dryRun,input:{source:"studio"}});setRunStatus(x=>({...x,[w.id]:`${r.status}: ${r.log.join(" · ")}`}));}catch(e){setError(String(e));}}
-  async function updateWorkflow(w:WorkflowDefinition,patch:Partial<Pick<WorkflowDefinition,"status"|"nodes">>){try{const value=await window.gideon.saveWorkflow({id:w.id,name:w.name,description:w.description,status:patch.status??w.status,trigger:w.trigger,nodes:patch.nodes??w.nodes,approvalPolicy:w.approvalPolicy,sourceMissionId:w.sourceMissionId});setWorkflows(x=>x.map(item=>item.id===value.id?value:item));}catch(e){setError(String(e));}}
-  async function saveMemory(){if(noMemory)return;try{const m=await window.gideon.saveMemory({scope,workspaceId:scope==="workspace"?workspaceId??null:null,content:memoryText,provenanceType:"user",provenanceId:"memory-graph",sensitive,consent,pinned:false,expiresAt:scope==="short-term"?new Date(Date.now()+86_400_000).toISOString():null});setMemories(x=>[m,...x]);setMemoryText("");}catch(e){setError(String(e));}}
-  async function search(){try{const r=await window.gideon.searchMemories({query,scope,workspaceId:scope==="workspace"?workspaceId:undefined,limit:20,contextTokenBudget:contextBudget});setMemories(r.memories);setContextTokens(r.estimatedTokens);}catch(e){setError(String(e));}}
-  return <section className="mission-workspace"><header><div><p className="eyebrow">{view==="mission"?"Mission Constellation":"Automation Studio"}</p><h2>{view==="mission"?"Durable outcomes":"Repeatable intelligence"}</h2></div><span>{missions.length} missions · {workflows.length} workflows</span></header>{error&&<div className="error-banner">{error}<button onClick={()=>setError(null)}>Dismiss</button></div>}
-    {view==="mission"&&<><div className="mission-create"><input value={objective} onChange={e=>setObjective(e.target.value)} placeholder="Mission objective"/><textarea value={steps} onChange={e=>setSteps(e.target.value)} rows={3}/><button disabled={!objective.trim()} onClick={()=>void createMission()}>Create plan</button></div><div className="constellation">{missions.map(m=><article className="mission-card" key={m.id}><header><strong>{m.objective}</strong><span>{m.status}</span></header><p>Tokens {m.consumed.tokens}/{m.budget.tokens} · Tools {m.consumed.tools}/{m.budget.tools} · ${m.consumed.costUsd.toFixed(2)}/${m.budget.costUsd}</p><ol>{m.steps.map(s=><li key={s.id}><input defaultValue={s.title} onBlur={e=>void editStep(m,s,e.target.value)}/><small>{s.progress}% · retry {s.retries}/{s.maxRetries}</small>{s.status!=="completed"&&<button onClick={()=>void command(m,"complete-step",s.id)}>Complete</button>}</li>)}</ol><footer>{m.status==="draft"&&<button onClick={()=>void command(m,"ready")}>Approve plan</button>}{m.status==="ready"&&<button onClick={()=>void command(m,"start")}>Start</button>}{m.status==="running"&&<button onClick={()=>void command(m,"pause")}>Pause</button>}{m.status==="paused"&&<button onClick={()=>void command(m,"resume")}>Resume</button>}<button onClick={()=>void command(m,"retry")}>Retry</button><button onClick={()=>void command(m,"branch")}>Branch</button><button onClick={()=>void command(m,"cancel")}>Cancel</button>{m.status==="completed"&&<button onClick={()=>void createWorkflow("research",m.id)}>Make workflow</button>}</footer>{m.report&&<p>{m.report}</p>}</article>)}</div></>}
-    {view==="automate"&&<><div className="automation-toolbar"><input value={workflowName} onChange={e=>setWorkflowName(e.target.value)}/><select value={trigger} onChange={e=>setTrigger(e.target.value as typeof trigger)}><option value="manual">Manual</option><option value="schedule">Schedule</option><option value="folder">Folder</option><option value="webhook">Webhook</option></select>{Object.keys(templates).map(k=><button key={k} onClick={()=>void createWorkflow(k as keyof typeof templates)}>{k}</button>)}</div><div className="workflow-grid">{workflows.map(w=><article className="workflow-card" key={w.id}><header><strong>{w.name}</strong><span>v{w.version} · {w.trigger.type} · {w.status}</span></header><div className="workflow-nodes">{w.nodes.map((n,i)=><span key={n.id}>{i?"→ ":""}{n.label}<small>{n.type}</small></span>)}</div><footer><button onClick={()=>void run(w,true)}>Dry run</button><button onClick={()=>void run(w,false)}>Run</button><button onClick={()=>void updateWorkflow(w,{status:w.status==="active"?"disabled":"active"})}>{w.status==="active"?"Disable":"Activate"}</button><button onClick={()=>{const value=window.prompt("Edit workflow nodes JSON",JSON.stringify(w.nodes));if(value)try{void updateWorkflow(w,{nodes:JSON.parse(value) as WorkflowDefinition["nodes"]});}catch{setError("Invalid nodes JSON");}}}>Edit nodes</button><button onClick={()=>void window.gideon.exportWorkflow(w.id).then(v=>navigator.clipboard.writeText(v))}>Export</button><button onClick={()=>{const v=window.prompt("Paste Gideon workflow JSON");if(v)void window.gideon.importWorkflow(v).then(refresh);}}>Import</button></footer>{runStatus[w.id]&&<p>{runStatus[w.id]}</p>}</article>)}</div></>}
-    <aside className="memory-graph"><header><strong>Memory Graph</strong><label><input type="checkbox" checked={noMemory} onChange={e=>setNoMemory(e.target.checked)}/> Temporary no-memory</label><button onClick={()=>void window.gideon.exportMemories().then(v=>navigator.clipboard.writeText(v))}>Export</button></header><div><select value={scope} onChange={e=>setScope(e.target.value as typeof scope)}><option value="short-term">Short-term</option><option value="workspace">Workspace</option><option value="user">User</option></select><input value={memoryText} onChange={e=>setMemoryText(e.target.value)} placeholder="User-approved memory" disabled={noMemory}/><label><input type="checkbox" checked={sensitive} onChange={e=>setSensitive(e.target.checked)}/>Sensitive</label>{sensitive&&<label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>Explicit consent</label>}<button disabled={noMemory||!memoryText.trim()} onClick={()=>void saveMemory()}>Save</button></div><div><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Local semantic search"/><label>Budget <input type="number" value={contextBudget} onChange={e=>setContextBudget(Number(e.target.value))}/></label><button onClick={()=>void search()}>Search</button><span>{contextTokens}/{contextBudget} tokens</span></div><ul>{memories.slice(0,20).map(m=><li key={m.id}><strong>{m.scope}{m.pinned?" · pinned":""}</strong><p>{m.content}</p><small>{m.provenanceType}:{m.provenanceId}{m.similarity!==undefined?` · ${(m.similarity*100).toFixed(0)}%`:""}</small><button onClick={()=>{const content=window.prompt("Edit memory",m.content);if(content)void window.gideon.updateMemory(m.id,{content}).then(refresh);}}>Edit</button><button onClick={()=>void window.gideon.updateMemory(m.id,{pinned:!m.pinned}).then(refresh)}>{m.pinned?"Unpin":"Pin"}</button><button onClick={()=>void window.gideon.deleteMemory(m.id).then(refresh)}>Delete</button></li>)}</ul></aside>
+export function MissionWorkspace({ view, workspace, scopes, onAddWorkspace, onOpenConversation, onPrompt }: Props) {
+  const [missions, setMissions] = useState<Mission[]>([]);
+  const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
+  const [runs, setRuns] = useState<Record<string, WorkflowRun[]>>({});
+  const [objective, setObjective] = useState("");
+  const [steps, setSteps] = useState("Understand the goal and look at what exists\nDo the work\nCheck the result and report");
+  const [budget, setBudget] = useState({ tokens: 200_000, costUsd: 5, tools: 100, minutes: 60 });
+  const [webhook, setWebhook] = useState<{ id: string; url: string; header: string; secret: string } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async (): Promise<void> => {
+    const [nextMissions, nextWorkflows] = await Promise.all([window.gideon.listMissions(), window.gideon.listWorkflows()]);
+    const history = await Promise.all(nextWorkflows.map(async (workflow) => [workflow.id, (await window.gideon.listWorkflowRuns(workflow.id)).slice(0, 5)] as const));
+    setMissions(nextMissions); setWorkflows(nextWorkflows); setRuns(Object.fromEntries(history));
+  }, []);
+
+  // Missions and triggered automations change in the background.
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async (): Promise<void> => {
+      try { await refresh(); } catch (reason) { if (!stopped) setError(messageFrom(reason)); }
+      if (!stopped) timer = setTimeout(() => void poll(), pollMs);
+    };
+    timer = setTimeout(() => void poll(), 0);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [refresh]);
+
+  async function attempt(action: () => Promise<unknown>, done: string | null = null): Promise<void> {
+    setError(null); setNotice(null);
+    try { await action(); setNotice(done); } catch (reason) { setError(messageFrom(reason)); }
+    await refresh().catch((reason: unknown) => setError(messageFrom(reason)));
+  }
+
+  const createMission = (): Promise<void> => attempt(async () => {
+    const titles = steps.split("\n").map((line) => line.trim()).filter(Boolean);
+    await window.gideon.createMission({
+      objective: objective.trim(), owner: "user", providerOverride: null,
+      steps: titles.map((title) => ({ title, description: "", dependencies: [], capabilityScope: "approved-only", workspacePaths: [] })),
+      budget: { tokens: budget.tokens, costUsd: budget.costUsd, tools: budget.tools, timeMs: budget.minutes * 60_000 },
+    });
+    setObjective("");
+  });
+  const command = (mission: Mission, action: MissionCommandInput["action"], stepId?: string): void => void attempt(() => window.gideon.commandMission({ missionId: mission.id, action, stepId }));
+  const renameStep = (mission: Mission, step: MissionStep, title: string): void => {
+    if (!title.trim() || title === step.title) return;
+    void attempt(() => window.gideon.updateMissionPlan(mission.id, mission.steps.map((item) => item.id === step.id ? { ...item, title: title.trim() } : item)));
+  };
+  const openWork = (ownerId: string): void => void attempt(async () => {
+    const id = await window.gideon.getTaskConversation(ownerId);
+    if (!id) throw new Error("There is no conversation yet. It is created on the first run.");
+    onOpenConversation(id);
+  });
+
+  const update = (workflow: WorkflowDefinition, patch: Partial<Pick<WorkflowDefinition, "status" | "nodes" | "trigger">>): void => void attempt(() => window.gideon.saveWorkflow({
+    id: workflow.id, name: workflow.name, description: workflow.description, status: workflow.status, trigger: workflow.trigger, nodes: workflow.nodes,
+    approvalPolicy: workflow.approvalPolicy, sourceMissionId: workflow.sourceMissionId, ...patch,
+  }));
+  const editNodes = (workflow: WorkflowDefinition): void => onPrompt({
+    title: `Steps of ${workflow.name} (JSON)`, value: JSON.stringify(workflow.nodes, null, 2), multiline: true,
+    onSubmit: (value) => { try { update(workflow, { nodes: JSON.parse(value) as WorkflowDefinition["nodes"] }); } catch { setError("The steps are not valid JSON."); } },
+  });
+  const copy = (text: Promise<string>, done: string): void => void attempt(async () => navigator.clipboard.writeText(await text), done);
+
+  return <section className="mission-workspace">
+    <header><div><p className="eyebrow">{view === "mission" ? "Mission Constellation" : "Automation Studio"}</p><h2>{view === "mission" ? "Durable outcomes" : "Repeatable intelligence"}</h2></div>
+      <span>{workspace ? `Working in ${workspace.name}` : "No active workspace: file tools are off"}{" "}<button type="button" onClick={onAddWorkspace}>{workspace ? "Change" : "Choose folder"}</button></span></header>
+    {error && <div className="error-banner" role="alert">{error}<button type="button" onClick={() => setError(null)}>Dismiss</button></div>}
+    {notice && <div className="system-notice" role="status">{notice}</div>}
+
+    {view === "mission" && <>
+      <form className="mission-create" onSubmit={(event) => { event.preventDefault(); void createMission(); }}>
+        <input value={objective} onChange={(event) => setObjective(event.target.value)} placeholder="What should be true when this mission is done?" aria-label="Mission objective" />
+        <textarea value={steps} onChange={(event) => setSteps(event.target.value)} rows={4} aria-label="Mission steps, one per line" />
+        <details><summary>Limits</summary><div className="mission-limits">
+          <label>Tokens<input type="number" min={1_000} value={budget.tokens} onChange={(event) => setBudget({ ...budget, tokens: Number(event.target.value) })} /></label>
+          <label>Cost (USD)<input type="number" min={0.01} step={0.01} value={budget.costUsd} onChange={(event) => setBudget({ ...budget, costUsd: Number(event.target.value) })} /></label>
+          <label>Tool calls<input type="number" min={1} value={budget.tools} onChange={(event) => setBudget({ ...budget, tools: Number(event.target.value) })} /></label>
+          <label>Minutes<input type="number" min={1} value={budget.minutes} onChange={(event) => setBudget({ ...budget, minutes: Number(event.target.value) })} /></label>
+        </div></details>
+        <button type="submit" disabled={!objective.trim() || !steps.trim()}>Create plan</button>
+      </form>
+      {!missions.length && <p className="empty-mini">A mission works through its steps with your model, asks before every change, and pauses at its limits.</p>}
+      <div className="mission-grid">{missions.map((mission) => <article className="mission-card" key={mission.id}>
+        <header><strong>{mission.objective}</strong><span className={`run-status run-status--${mission.status}`}>{mission.status}</span></header>
+        <p>{mission.consumed.tokens.toLocaleString()} of {mission.budget.tokens.toLocaleString()} tokens · {mission.consumed.tools} of {mission.budget.tools} tool calls · ${mission.consumed.costUsd.toFixed(2)} of ${mission.budget.costUsd}</p>
+        <ol>{mission.steps.map((step) => <li key={step.id} className={`mission-step mission-step--${step.status}`}>
+          <input key={step.title} defaultValue={step.title} aria-label="Step title" readOnly={!["draft", "ready", "paused"].includes(mission.status)} onBlur={(event) => renameStep(mission, step, event.target.value)} />
+          <small>{step.status}{step.retries ? ` · attempt ${step.retries + 1}` : ""}</small>
+          {step.output && <details><summary>Result</summary><p>{step.output}</p></details>}
+          {mission.status === "paused" && step.status === "pending" && <button type="button" onClick={() => command(mission, "complete-step", step.id)}>Mark as done</button>}
+        </li>)}</ol>
+        {mission.report && <p>{mission.report}</p>}
+        <footer>
+          {mission.status === "draft" && <button type="button" onClick={() => command(mission, "ready")}>Approve plan</button>}
+          {mission.status === "ready" && <button type="button" onClick={() => command(mission, "start")}>Start</button>}
+          {mission.status === "running" && <button type="button" onClick={() => command(mission, "pause")}>Pause</button>}
+          {mission.status === "paused" && <button type="button" onClick={() => command(mission, "resume")}>Resume</button>}
+          {mission.status === "failed" && <button type="button" onClick={() => command(mission, "retry")}>Retry</button>}
+          {mission.status !== "draft" && mission.status !== "ready" && <button type="button" onClick={() => openWork(mission.id)}>Open conversation</button>}
+          <button type="button" onClick={() => command(mission, "branch")}>Branch</button>
+          {!["completed", "cancelled"].includes(mission.status) && <button type="button" onClick={() => command(mission, "cancel")}>Cancel</button>}
+        </footer>
+      </article>)}</div>
+    </>}
+
+    {view === "automate" && <>
+      <AutomationForm workspace={workspace} scopes={scopes} onCreate={(input) => attempt(() => window.gideon.saveWorkflow(input), `Created ${input.name}. Try a dry run, then run it or activate its trigger.`)} />
+      <div className="system-row__actions"><button type="button" onClick={() => onPrompt({ title: "Paste a Gideon automation (JSON)", multiline: true, action: "Import", onSubmit: (value) => void attempt(() => window.gideon.importWorkflow(value), "Imported as a draft. Review its steps before you activate it.") })}>Import automation</button></div>
+      <div className="workflow-grid">{workflows.map((workflow) => {
+        const last = runs[workflow.id]?.[0], unattended = workflow.trigger.type !== "manual", live = workflow.trigger.config.live === true;
+        return <article className="workflow-card" key={workflow.id}>
+          <header><strong>{workflow.name}</strong><span>v{workflow.version} · {describeTrigger(workflow)} · {workflow.status}</span></header>
+          <div className="workflow-nodes">{workflow.nodes.map((node, index) => <span key={node.id}>{index ? "→ " : ""}{node.label}<small>{node.type}</small></span>)}</div>
+          {unattended && <label className="checkbox-row"><input type="checkbox" checked={live} onChange={(event) => update(workflow, { trigger: { ...workflow.trigger, config: { ...workflow.trigger.config, live: event.target.checked } } })} /> Live runs: do the work when the trigger fires. When off, Gideon only logs that it fired.</label>}
+          {last && <details open={last.status !== "completed" && last.status !== "dry-run"}><summary>Last run: <span className={`run-status run-status--${last.status}`}>{last.status}</span></summary><ul className="run-log">{last.log.map((line, index) => <li key={index}>{line}</li>)}</ul></details>}
+          {webhook?.id === workflow.id && <dl className="webhook-details"><dt>POST to</dt><dd><code>{webhook.url}</code></dd><dt>Header</dt><dd><code>{webhook.header}: {webhook.secret}</code></dd></dl>}
+          <footer>
+            <button type="button" onClick={() => void attempt(() => window.gideon.runWorkflow({ workflowId: workflow.id, dryRun: true, input: {} }))}>Dry run</button>
+            <button type="button" disabled={last?.status === "running"} onClick={() => void attempt(() => window.gideon.runWorkflow({ workflowId: workflow.id, dryRun: false, input: {} }))}>{last?.status === "running" ? "Running…" : "Run now"}</button>
+            {last?.status === "failed" && <button type="button" onClick={() => void attempt(() => window.gideon.runWorkflow({ workflowId: workflow.id, dryRun: false, input: {}, resumeRunId: last.id }))}>Resume</button>}
+            {last && last.status !== "dry-run" && <button type="button" onClick={() => openWork(last.id)}>Open conversation</button>}
+            {unattended && <button type="button" onClick={() => update(workflow, { status: workflow.status === "active" ? "disabled" : "active" })}>{workflow.status === "active" ? "Deactivate" : "Activate"}</button>}
+            {workflow.trigger.type === "webhook" && <button type="button" onClick={() => void attempt(async () => setWebhook(webhook?.id === workflow.id ? null : { id: workflow.id, ...await window.gideon.getWorkflowWebhook(workflow.id) }))}>{webhook?.id === workflow.id ? "Hide webhook" : "Show webhook"}</button>}
+            <button type="button" onClick={() => editNodes(workflow)}>Edit steps</button>
+            <button type="button" onClick={() => copy(window.gideon.exportWorkflow(workflow.id), "Copied the automation to the clipboard.")}>Export</button>
+            <button type="button" className="danger-action" onClick={() => { if (window.confirm(`Delete ${workflow.name} and its run history?`)) void attempt(() => window.gideon.deleteWorkflow(workflow.id)); }}>Delete</button>
+          </footer>
+        </article>;
+      })}</div>
+    </>}
+    <MemoryGraph workspaceId={workspace?.id} onPrompt={onPrompt} onError={setError} />
   </section>;
+}
+
+function describeTrigger({ trigger }: WorkflowDefinition): string {
+  const { cron, timezone, path } = trigger.config;
+  if (trigger.type === "schedule") return `${String(cron ?? "interval")} (${String(timezone)})`;
+  if (trigger.type === "folder") return `watches ${String(path)}`;
+  return trigger.type;
 }

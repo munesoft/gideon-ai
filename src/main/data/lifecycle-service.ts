@@ -12,8 +12,8 @@ import type { SelectiveDeleteInput } from "@shared/team-contracts";
  * whose secrets stay inside Electron `safeStorage`.
  */
 const dataTables = [
-  "provider_configurations", "conversations", "messages", "action_receipts", "workspace_scopes",
-  "missions", "mission_steps", "mission_checkpoints", "workflows", "workflow_runs", "memories",
+  "provider_configurations", "conversations", "messages", "message_attachments", "action_receipts", "workspace_scopes",
+  "missions", "mission_steps", "mission_checkpoints", "workflows", "workflow_runs", "task_conversations", "memories",
   "mcp_servers", "plugins", "plugin_keys", "trace_events", "app_settings",
   "accounts", "org_policy", "shared_workspaces", "shared_workspace_members", "remote_approvals", "audit_log", "quota_usage",
 ] as const;
@@ -86,16 +86,17 @@ export class LifecycleService {
   }
 
   /** Transactional restore: existing data is replaced only if the entire backup applies cleanly. */
-  restore(data: DataExport): { restoredTables: number; restoredRows: number } {
+  restore(data: DataExport, tables: ReadonlyArray<(typeof dataTables)[number]> = dataTables): { restoredTables: number; restoredRows: number } {
     let restoredRows = 0;
     this.db.exec("PRAGMA foreign_keys = OFF");
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      for (const table of dataTables) this.db.prepare(`DELETE FROM ${table}`).run();
-      for (const table of dataTables) {
+      for (const table of tables) this.db.prepare(`DELETE FROM ${table}`).run();
+      for (const table of tables) {
         for (const row of data.tables[table] ?? []) {
           const columns = Object.keys(row);
           if (!columns.length) continue;
+          if (columns.some((column) => !/^[a-z_]+$/.test(column))) throw new Error("the backup contains an invalid column name.");
           this.db.prepare(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`)
             .run(...columns.map((column) => row[column] as never));
           restoredRows += 1;
@@ -104,11 +105,11 @@ export class LifecycleService {
       this.db.exec("COMMIT");
     } catch (error) {
       this.db.exec("ROLLBACK");
-      throw new Error(`Restore was rolled back: ${error instanceof Error ? error.message : "the backup did not match this Gideon version."}`);
+      throw new Error(`Restore was rolled back: ${error instanceof Error ? error.message : "the backup did not match this Gideon version."}`, { cause: error });
     } finally {
       this.db.exec("PRAGMA foreign_keys = ON");
     }
-    return { restoredTables: dataTables.length, restoredRows };
+    return { restoredTables: tables.length, restoredRows };
   }
 
   /** Deletes one category of local data; conversations cascade to their messages and receipts. */
@@ -145,11 +146,21 @@ export class LifecycleService {
           .run(next, String(row.title ?? "Imported conversation"), Number(row.archived ?? 0), String(row.created_at ?? new Date().toISOString()), String(row.updated_at ?? new Date().toISOString()));
         rows += 1;
       }
+      const messageIds = new Map<string, string>();
       for (const row of data.tables.messages ?? []) {
         const conversationId = idMap.get(String(row.conversation_id));
         if (!conversationId) continue;
+        const messageId = randomUUID();
+        messageIds.set(String(row.id), messageId);
         this.db.prepare("INSERT INTO messages (id, conversation_id, role, content, status, created_at) VALUES (?,?,?,?,?,?)")
-          .run(randomUUID(), conversationId, String(row.role), String(row.content ?? ""), String(row.status ?? "complete"), String(row.created_at ?? new Date().toISOString()));
+          .run(messageId, conversationId, String(row.role), String(row.content ?? ""), String(row.status ?? "complete"), String(row.created_at ?? new Date().toISOString()));
+        rows += 1;
+      }
+      for (const row of data.tables.message_attachments ?? []) {
+        const messageId = messageIds.get(String(row.message_id));
+        if (!messageId) continue;
+        this.db.prepare("INSERT INTO message_attachments (id, message_id, position, name, mime_type, data_base64) VALUES (?,?,?,?,?,?)")
+          .run(randomUUID(), messageId, Number(row.position ?? 0), String(row.name), String(row.mime_type), String(row.data_base64));
         rows += 1;
       }
       this.db.exec("COMMIT");
@@ -159,9 +170,9 @@ export class LifecycleService {
 
   /** Replaces the settings tables from a settings export while keeping every other table. */
   importSettings(data: DataExport): number {
-    const current = this.exportAll();
-    const subset = dataExportSchema.parse({ ...current, tables: { ...current.tables, app_settings: data.tables.app_settings ?? [], org_policy: data.tables.org_policy ?? [] } });
-    return this.restore(subset).restoredRows;
+    // Only these two tables are touched. Round-tripping every table through an export would replace
+    // provider credential references with their export placeholder.
+    return this.restore(data, ["app_settings", "org_policy"]).restoredRows;
   }
 
   /** Lists the opaque credential references so callers can purge the matching vault entries. */

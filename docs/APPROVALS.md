@@ -15,6 +15,10 @@ Act mode lets Gideon operate on real files, commands, Git, and the browser — a
 | Medium | write file, create directory, rename, run test/lint/typecheck/build preset, git add/commit, browser navigation | Pauses for your approval with an exact preview |
 | High | delete path, git push, browser form submission | Approval **plus** exact typed confirmation |
 
+MCP tools always ask, because what a server says about its own tools cannot be trusted. You can allow one MCP tool for the rest of the current request.
+
+Gideon keeps working after each approval, for up to 40 steps in one request. Missions and automations use the same tools and ask in the same way, wherever you are in the app.
+
 ## How approvals work
 
 1. Gideon proposes an action and shows the exact effect: a line-numbered side-by-side diff for writes, the exact command and directory for presets, staged bytes for commits, a redacted field preview for forms.

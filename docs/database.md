@@ -19,4 +19,4 @@ Recovery procedures:
 3. **Interrupted writes**: orphaned `*.tmp` files from crashed atomic writes are removed automatically at startup after a grace period.
 4. **Full restore**: encrypted backups (`gideon-backup` v1) restore transactionally through the app; a wrong passphrase or tampered file fails authentication and changes nothing.
 
-Current schema version: 9 (v8 added extensions/observability/settings; v9 added accounts, org policy, shared workspaces, remote approvals, audit log, quota usage).
+Current schema version: 10 (v8 added extensions/observability/settings; v9 added accounts, org policy, shared workspaces, remote approvals, audit log, quota usage; v10 rebuilt provider connections with a name and base URL, and added message attachments).

@@ -124,9 +124,9 @@ export class TeamService {
   }
 
   /** Managed provider policy: empty allowlist permits every provider; local-only enforcement restricts to local providers. */
-  assertProviderAllowed(provider: string): void {
+  assertProviderAllowed(provider: string, local = provider === "ollama"): void {
     const policy = this.policy();
-    if (policy.localOnlyEnforced && provider !== "ollama") throw new Error("Organization policy enforces local-only providers on this device.");
+    if (policy.localOnlyEnforced && !local) throw new Error("Organization policy enforces local-only providers on this device.");
     if (policy.allowedProviders.length && !policy.allowedProviders.includes(provider)) throw new Error(`Organization policy does not allow the ${provider} provider.`);
   }
 

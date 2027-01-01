@@ -8,12 +8,6 @@ Do not open a public issue containing exploit details, credentials, prompts, use
 
 Include the affected commit or version, boundary, reproduction conditions, impact, and a redacted proof of concept. Maintainers should acknowledge a report before discussing a disclosure timeline. Gideon AI is still a development preview and has not completed the independent third-party review required for production release.
 
-## Reporting a vulnerability
-
-Do not open a public issue containing exploit details, credentials, prompts, user data, local paths, databases, or diagnostic archives. Use [GitHub private vulnerability reporting](https://github.com/munesoft/gideon-ai/security/advisories/new). If private reporting is unavailable, open a minimal issue requesting a private maintainer contact without including sensitive details.
-
-Include the affected commit or version, boundary, reproduction conditions, impact, and a redacted proof of concept. Maintainers should acknowledge a report before discussing a disclosure timeline. Gideon AI is still a development preview and has not completed the independent third-party review required for production release.
-
 ## Foundation invariants
 
 - `contextIsolation` is enabled.
@@ -27,7 +21,10 @@ Include the affected commit or version, boundary, reproduction conditions, impac
 - Raw provider credentials must never enter renderer state, logs, traces or SQLite.
 - Provider credentials cross only the main-to-utility process boundary for the duration of a model request.
 - Proposed provider credentials are connection-tested in the utility process before Gideon writes a new encrypted secret or provider configuration.
-- Cancelling a model request terminates the utility process so the underlying network operation does not continue silently.
+- Cancelling a model request aborts its network connection, its pending tool calls, and its unused approvals.
+- Provider requests never follow redirects, and keys are only sent over HTTPS or to this computer or a private network.
+- Application windows are refused every browser permission except microphone input and writing text to the clipboard.
+- The packaged executable disables `ELECTRON_RUN_AS_NODE` and `NODE_OPTIONS`, and loads only its own integrity-checked archive.
 - A crashed utility process fails in-flight requests and never replays them automatically, preventing duplicate model or tool side effects.
 - Recovery journals contain only bounded attempt counters and timestamps; raw errors, prompts, responses, and credentials are not persisted.
 
@@ -49,11 +46,11 @@ Browser capability sessions are ephemeral, sandboxed, HTTPS-only, and limited to
 
 Operator approval grants are single-use and request-bound. Cancellation revokes unused grants, stops command process trees and browser navigation, and creates durable receipts. Central trace redaction removes common API keys, authorization values, URL credentials, and Windows usernames from receipt summaries, command streams, model-facing command results, and tool errors.
 
-Mission budgets are enforced before a step completes, and parallel steps with overlapping workspace paths are rejected. Mission and workflow checkpoints contain structured state, not provider credentials. Unattended workflow triggers create dry-run records by default; sensitive nodes remain subject to foreground approval policies. Folder triggers accept only remembered workspace roots, and webhook listeners bind only to loopback with constant-time secret comparison.
+Mission budgets are enforced before a step completes, and parallel steps with overlapping workspace paths are rejected. Mission and workflow checkpoints contain structured state, not provider credentials. Unattended workflow triggers only log a dry run unless the user switches on live runs for that automation, and imported automations always arrive as drafts with live runs off. Agent steps use the same tools and approvals as Act mode, and trigger data is passed to the model as labeled, untrusted data. Folder triggers accept only remembered workspace roots, and webhook listeners bind only to loopback with constant-time secret comparison.
 
-Sensitive memories cannot be persisted without explicit consent. Memory scope, provenance, expiration, pinning, editing, export, and deletion remain user-visible. Local semantic vectors never leave the device. Untrusted attachments and retrieved memory are data context only and cannot silently replace system instructions or capability policy.
+Sensitive memories cannot be persisted without explicit consent. Memory scope, provenance, expiration, pinning, editing, export, and deletion remain user-visible. Memories are added to a chat only when the user switches Memory on, and sensitive ones only when the model runs on this computer. Local semantic vectors never leave the device. Untrusted attachments and retrieved memory are data context only and cannot silently replace system instructions or capability policy.
 
-MCP servers are deny-by-default: configuration changes reset approval and enablement, secrets can never be granted as a scope, and discovered tools outside the granted file, network, or command scopes are filtered before they reach the tool registry. Plugins are declarative documents verified by canonical integrity hash and Ed25519 signature from an explicitly trusted publisher key; activation enforces declared capabilities, is crash- and timeout-isolated, and receives a host context with no path to the credential vault or provider repository. A broken or malicious extension can only fail itself.
+MCP servers are deny-by-default: configuration changes reset approval and enablement, secrets can never be granted as a scope, and discovered tools outside the granted file, network, or command scopes are filtered before they reach the tool registry. Every MCP call asks for approval, bound to the server, tool, and arguments; the user may allow one tool for the rest of a request. Stdio servers are local programs that run with the user's permissions and a reduced environment. Plugins are declarative documents verified by canonical integrity hash and Ed25519 signature from an explicitly trusted publisher key; activation enforces declared capabilities, is crash- and timeout-isolated, and receives a host context with no path to the credential vault or provider repository. A broken or malicious extension can only fail itself.
 
 Traces, summaries, and evaluations are local records that pass centralized redaction before storage and again before diagnostics export; prompt text and file contents never enter traces. Telemetry is opt-in and aggregates locally only. Gideon Lens and `gideon://` deep links are validated against strict schemas and routed into the ordinary composer and approval pipeline, so no operating-system entry point can start privileged work, and shutdown during active missions or automation runs requires explicit confirmation.
 

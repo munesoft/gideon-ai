@@ -90,6 +90,36 @@ const migrations = [{ version: 1, sql: `
   CREATE TABLE audit_log (id TEXT PRIMARY KEY, category TEXT NOT NULL CHECK (category IN ('approval', 'deletion', 'policy', 'account', 'data', 'extension')), action TEXT NOT NULL, detail TEXT NOT NULL, actor_email TEXT, created_at TEXT NOT NULL) STRICT;
   CREATE INDEX audit_log_created ON audit_log(created_at DESC);
   CREATE TABLE quota_usage (day TEXT PRIMARY KEY, tokens INTEGER NOT NULL CHECK (tokens >= 0), cost_usd REAL NOT NULL CHECK (cost_usd >= 0), missions INTEGER NOT NULL CHECK (missions >= 0)) STRICT;
+` }, { version: 10, sql: `
+  CREATE TABLE provider_configurations_v10 (
+    id TEXT PRIMARY KEY, provider TEXT NOT NULL, label TEXT, model TEXT NOT NULL, base_url TEXT,
+    credential_ref TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    temperature REAL CHECK (temperature IS NULL OR (temperature >= 0 AND temperature <= 2)),
+    max_tokens INTEGER NOT NULL DEFAULT 8192 CHECK (max_tokens >= 64 AND max_tokens <= 128000),
+    timeout_ms INTEGER NOT NULL DEFAULT 120000 CHECK (timeout_ms >= 5000 AND timeout_ms <= 600000),
+    local_only INTEGER NOT NULL DEFAULT 0 CHECK (local_only IN (0, 1)),
+    failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count >= 0),
+    circuit_open_until TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  ) STRICT;
+  -- Values still at the old defaults move to the new ones. Deliberate choices are kept as they are.
+  INSERT INTO provider_configurations_v10
+    (id, provider, label, model, base_url, credential_ref, is_active, temperature, max_tokens, timeout_ms, local_only, failure_count, circuit_open_until, created_at, updated_at)
+    SELECT id, provider, NULL, model, NULL, credential_ref, is_active,
+      CASE WHEN temperature = 0.25 THEN NULL ELSE temperature END,
+      CASE WHEN max_tokens = 2048 THEN 8192 ELSE max_tokens END,
+      CASE WHEN timeout_ms = 60000 THEN 120000 ELSE timeout_ms END,
+      local_only, 0, NULL, created_at, updated_at FROM provider_configurations;
+  DROP TABLE provider_configurations;
+  ALTER TABLE provider_configurations_v10 RENAME TO provider_configurations;
+  CREATE INDEX provider_configurations_active_status ON provider_configurations(is_active, circuit_open_until, updated_at DESC);
+  CREATE TABLE message_attachments (
+    id TEXT PRIMARY KEY, message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL, name TEXT NOT NULL, mime_type TEXT NOT NULL, data_base64 TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX message_attachments_message ON message_attachments(message_id, position);
+  CREATE TABLE task_conversations (
+    owner_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, created_at TEXT NOT NULL
+  ) STRICT;
 ` }] as const;
 
 export class GideonDatabase {

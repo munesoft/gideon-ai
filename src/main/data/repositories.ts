@@ -2,76 +2,79 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
   conversationSchema, messageSchema, providerConfigurationSchema, workspaceSchema,
-  actionReceiptSchema,
-  type ActionReceipt, type Conversation, type Message, type ProviderConfiguration, type SaveProviderInput, type Workspace,
+  actionReceiptSchema, saveProviderInputSchema,
+  type ActionReceipt, type Conversation, type ImageAttachment, type Message, type ProviderConfiguration, type SaveProviderInput, type Workspace,
 } from "@shared/contracts";
 import { redactSensitiveText } from "../security/trace-redaction";
 
 type ProviderRow = {
-  id: string; provider: string; model: string; credential_ref: string; temperature: number; max_tokens: number; timeout_ms: number;
+  id: string; provider: string; label: string | null; model: string; base_url: string | null; credential_ref: string;
+  temperature: number | null; max_tokens: number; timeout_ms: number;
   local_only: number; failure_count: number; circuit_open_until: string | null; updated_at: string;
 };
+const providerColumns = `id, provider, label, model, base_url, credential_ref, temperature, max_tokens, timeout_ms,
+  local_only, failure_count, circuit_open_until, updated_at`;
+export type StoredProvider = ProviderConfiguration & { credentialRef: string };
 type ConversationRow = { id: string; title: string; archived: number; parent_id: string | null; created_at: string; updated_at: string };
 type MessageRow = { id: string; conversation_id: string; role: string; content: string; status: string; created_at: string };
+type AttachmentRow = { message_id: string; name: string; mime_type: string; data_base64: string };
 type ReceiptRow = { id: string; conversation_id: string; request_id: string; tool_name: string; risk: string; status: string; summary: string; created_at: string; exit_code: number | null; duration_ms: number | null; changed_files_json: string | null; output_truncated: number | null };
 type WorkspaceScopeRow = { id: string; path: string; name: string; last_used_at: string };
 
 export class ProviderRepository {
   constructor(private readonly db: DatabaseSync) {}
 
-  getActive(): (ProviderConfiguration & { credentialRef: string }) | null {
-    const row = this.db.prepare(`SELECT id, provider, model, credential_ref, temperature, max_tokens, timeout_ms, local_only, failure_count, circuit_open_until, updated_at
-      FROM provider_configurations WHERE is_active = 1 ORDER BY updated_at DESC LIMIT 1`).get() as ProviderRow | undefined;
+  getActive(): StoredProvider | null {
+    const row = this.db.prepare(`SELECT ${providerColumns} FROM provider_configurations WHERE is_active = 1 ORDER BY updated_at DESC LIMIT 1`).get() as ProviderRow | undefined;
     return row ? toStoredProvider(row) : null;
   }
 
-  list(): Array<ProviderConfiguration & { credentialRef: string }> {
-    return (this.db.prepare(`SELECT id, provider, model, credential_ref, temperature, max_tokens, timeout_ms, local_only, failure_count, circuit_open_until, updated_at
-      FROM provider_configurations ORDER BY is_active DESC, updated_at DESC`).all() as ProviderRow[]).map(toStoredProvider);
+  get(id: string): StoredProvider | null {
+    const row = this.db.prepare(`SELECT ${providerColumns} FROM provider_configurations WHERE id = ?`).get(id) as ProviderRow | undefined;
+    return row ? toStoredProvider(row) : null;
   }
 
-  save(input: SaveProviderInput, credentialRef: string): ProviderConfiguration {
-    const id = randomUUID();
-    const now = new Date().toISOString();
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
+  /** The active profile first, then the most recently used. */
+  list(): StoredProvider[] {
+    return (this.db.prepare(`SELECT ${providerColumns} FROM provider_configurations ORDER BY is_active DESC, updated_at DESC`).all() as ProviderRow[]).map(toStoredProvider);
+  }
+
+  /** Saves and activates a profile. Saving the same provider, endpoint, model, and label again updates it in place. */
+  save(value: SaveProviderInput, credentialRef: string): ProviderConfiguration {
+    const input = saveProviderInputSchema.parse(value);
+    const label = input.label || null, baseUrl = input.baseUrl || null, now = new Date().toISOString();
+    const existing = this.db.prepare("SELECT id FROM provider_configurations WHERE provider = ? AND model = ? AND base_url IS ? AND label IS ?")
+      .get(input.provider, input.model, baseUrl, label) as { id: string } | undefined;
+    const id = existing?.id ?? randomUUID();
+    this.transaction(() => {
       this.db.prepare("UPDATE provider_configurations SET is_active = 0").run();
       this.db.prepare(`INSERT INTO provider_configurations
-        (id, provider, model, credential_ref, temperature, max_tokens, timeout_ms, local_only, failure_count, circuit_open_until, is_active, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, 1, ?, ?)`).run(
-        id, input.provider, input.model, credentialRef, input.temperature, input.maxTokens, input.timeoutMs, input.localOnly ? 1 : 0, now, now,
-      );
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
-    return providerConfigurationSchema.parse({
-      id, provider: input.provider, model: input.model, hasCredential: true,
-      temperature: input.temperature, maxTokens: input.maxTokens, timeoutMs: input.timeoutMs,
-      localOnly: input.localOnly, failureCount: 0, circuitOpenUntil: null, updatedAt: now,
+        (id, provider, label, model, base_url, credential_ref, temperature, max_tokens, timeout_ms, local_only, failure_count, circuit_open_until, is_active, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, 1, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET credential_ref = excluded.credential_ref, temperature = excluded.temperature, max_tokens = excluded.max_tokens,
+          timeout_ms = excluded.timeout_ms, local_only = excluded.local_only, failure_count = 0, circuit_open_until = NULL, is_active = 1, updated_at = excluded.updated_at`)
+        .run(id, input.provider, label, input.model, baseUrl, credentialRef, input.temperature, input.maxTokens, input.timeoutMs, input.localOnly ? 1 : 0, now, now);
     });
+    return this.publicProfile(id);
   }
 
   activate(id: string): ProviderConfiguration {
-    const row = this.db.prepare(`SELECT id, provider, model, credential_ref, temperature, max_tokens, timeout_ms, local_only, failure_count, circuit_open_until, updated_at
-      FROM provider_configurations WHERE id = ?`).get(id) as ProviderRow | undefined;
-    if (!row) throw new Error("Provider configuration not found.");
-    const now = new Date().toISOString();
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
+    if (!this.get(id)) throw new Error("Provider configuration not found.");
+    this.transaction(() => {
       this.db.prepare("UPDATE provider_configurations SET is_active = 0").run();
-      this.db.prepare("UPDATE provider_configurations SET is_active = 1, updated_at = ? WHERE id = ?").run(now, id);
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
-    return providerConfigurationSchema.parse({
-      id, provider: row.provider, model: row.model, hasCredential: true,
-      temperature: row.temperature, maxTokens: row.max_tokens, timeoutMs: row.timeout_ms,
-      localOnly: row.local_only === 1, failureCount: row.failure_count, circuitOpenUntil: row.circuit_open_until, updatedAt: now,
+      this.db.prepare("UPDATE provider_configurations SET is_active = 1, failure_count = 0, circuit_open_until = NULL, updated_at = ? WHERE id = ?").run(new Date().toISOString(), id);
     });
+    return this.publicProfile(id);
+  }
+
+  /** Removes a profile. Returns its credential reference when no remaining profile still uses it. */
+  delete(id: string): { orphanedCredentialRef: string | null } {
+    const stored = this.get(id);
+    if (!stored) throw new Error("Provider configuration not found.");
+    this.db.prepare("DELETE FROM provider_configurations WHERE id = ?").run(id);
+    const next = this.list()[0];
+    if (next && !this.getActive()) this.activate(next.id);
+    return { orphanedCredentialRef: this.list().some((provider) => provider.credentialRef === stored.credentialRef) ? null : stored.credentialRef };
   }
 
   markSuccess(id: string): void {
@@ -79,21 +82,30 @@ export class ProviderRepository {
   }
 
   markFailure(id: string): ProviderConfiguration | null {
-    const stored = this.list().find((provider) => provider.id === id);
+    const stored = this.get(id);
     if (!stored) return null;
     const failures = stored.failureCount + 1;
     const circuitOpenUntil = failures >= 2 ? new Date(Date.now() + 5 * 60_000).toISOString() : null;
     this.db.prepare("UPDATE provider_configurations SET failure_count = ?, circuit_open_until = ? WHERE id = ?").run(failures, circuitOpenUntil, id);
-    const row = this.db.prepare(`SELECT id, provider, model, credential_ref, temperature, max_tokens, timeout_ms, local_only, failure_count, circuit_open_until, updated_at
-      FROM provider_configurations WHERE id = ?`).get(id) as ProviderRow | undefined;
-    return row ? toStoredProvider(row) : null;
+    return this.get(id);
+  }
+
+  private publicProfile(id: string): ProviderConfiguration {
+    const stored = this.get(id);
+    if (!stored) throw new Error("Provider configuration not found.");
+    return providerConfigurationSchema.parse(stored);
+  }
+
+  private transaction(work: () => void): void {
+    this.db.exec("BEGIN IMMEDIATE");
+    try { work(); this.db.exec("COMMIT"); } catch (error) { this.db.exec("ROLLBACK"); throw error; }
   }
 }
 
-function toStoredProvider(row: ProviderRow): ProviderConfiguration & { credentialRef: string } {
+function toStoredProvider(row: ProviderRow): StoredProvider {
   return {
     ...providerConfigurationSchema.parse({
-      id: row.id, provider: row.provider, model: row.model, hasCredential: true, updatedAt: row.updated_at,
+      id: row.id, provider: row.provider, label: row.label, model: row.model, baseUrl: row.base_url, hasCredential: true, updatedAt: row.updated_at,
       temperature: row.temperature, maxTokens: row.max_tokens, timeoutMs: row.timeout_ms,
       localOnly: row.local_only === 1, failureCount: row.failure_count, circuitOpenUntil: row.circuit_open_until,
     }),
@@ -159,14 +171,36 @@ export class ConversationRepository {
 export class MessageRepository {
   constructor(private readonly db: DatabaseSync) {}
   list(conversationId: string): Message[] {
+    const attachments = new Map<string, ImageAttachment[]>();
+    const attached = this.db.prepare(`SELECT a.message_id, a.name, a.mime_type, a.data_base64 FROM message_attachments a
+      JOIN messages m ON m.id = a.message_id WHERE m.conversation_id = ? ORDER BY a.message_id, a.position`).all(conversationId) as AttachmentRow[];
+    for (const row of attached) attachments.set(row.message_id, [...attachments.get(row.message_id) ?? [], { name: row.name, mimeType: row.mime_type as ImageAttachment["mimeType"], data: row.data_base64 }]);
+    // rowid breaks ties between messages written in the same millisecond.
     return (this.db.prepare(`SELECT id, conversation_id, role, content, status, created_at
-      FROM messages WHERE conversation_id = ? ORDER BY created_at ASC`).all(conversationId) as MessageRow[]).map(toMessage);
+      FROM messages WHERE conversation_id = ? ORDER BY created_at ASC, rowid ASC`).all(conversationId) as MessageRow[])
+      .map((row) => toMessage(row, attachments.get(row.id)));
   }
   create(input: Omit<Message, "id" | "createdAt">): Message {
     const message = messageSchema.parse({ ...input, id: randomUUID(), createdAt: new Date().toISOString() });
     this.db.prepare(`INSERT INTO messages (id, conversation_id, role, content, status, created_at)
       VALUES (?, ?, ?, ?, ?, ?)`).run(message.id, message.conversationId, message.role, message.content, message.status, message.createdAt);
+    message.attachments?.forEach((attachment, position) => this.db.prepare(`INSERT INTO message_attachments
+      (id, message_id, position, name, mime_type, data_base64) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(randomUUID(), message.id, position, attachment.name, attachment.mimeType, attachment.data));
     return message;
+  }
+}
+
+/** Links a mission or automation to the conversation that holds its work. */
+export class TaskConversationRepository {
+  constructor(private readonly db: DatabaseSync) {}
+  get(ownerId: string): string | null {
+    const row = this.db.prepare("SELECT conversation_id FROM task_conversations WHERE owner_id = ?").get(ownerId) as { conversation_id: string } | undefined;
+    return row?.conversation_id ?? null;
+  }
+  set(ownerId: string, conversationId: string): void {
+    this.db.prepare(`INSERT INTO task_conversations (owner_id, conversation_id, created_at) VALUES (?, ?, ?)
+      ON CONFLICT(owner_id) DO UPDATE SET conversation_id = excluded.conversation_id`).run(ownerId, conversationId, new Date().toISOString());
   }
 }
 
@@ -242,8 +276,8 @@ function toConversation(row: ConversationRow): Conversation {
     createdAt: row.created_at, updatedAt: row.updated_at,
   });
 }
-function toMessage(row: MessageRow): Message {
-  return messageSchema.parse({ id: row.id, conversationId: row.conversation_id, role: row.role, content: row.content, status: row.status, createdAt: row.created_at });
+function toMessage(row: MessageRow, attachments?: ImageAttachment[]): Message {
+  return messageSchema.parse({ ...(attachments ? { attachments } : {}), id: row.id, conversationId: row.conversation_id, role: row.role, content: row.content, status: row.status, createdAt: row.created_at });
 }
 function toWorkspace(row: WorkspaceScopeRow): Workspace {
   return workspaceSchema.parse({ id: row.id, path: row.path, name: row.name, lastUsedAt: row.last_used_at });
