@@ -182,6 +182,54 @@ test("runs an automation with a review step", async () => {
   await expect(card).toContainText("active");
 });
 
+test("expands the far-left menu to show names, and remembers it", async () => {
+  const menu = page.getByRole("complementary", { name: "Primary navigation" });
+  await expect(menu.getByText("Missions", { exact: true })).toBeHidden();
+  await menu.getByRole("button", { name: "Expand menu" }).click();
+  for (const name of ["Conversations", "Missions", "Automations", "System Center", "Settings"]) await expect(menu.getByText(name, { exact: true })).toBeVisible();
+  await shot("menu");
+  await menu.getByRole("button", { name: "Missions" }).click();
+  await expect(page.locator("#gideon-mode-mission")).toHaveAttribute("aria-selected", "true");
+  await menu.getByRole("button", { name: "Conversations" }).click();
+  await expect(page.locator("#gideon-mode-ask")).toHaveAttribute("aria-selected", "true");
+  expect(await page.evaluate(() => localStorage.getItem("gideon.menu-expanded"))).toBe("1");
+  await menu.getByRole("button", { name: "Collapse menu" }).click();
+  await expect(menu.getByText("Missions", { exact: true })).toBeHidden();
+});
+
+test("stops reading aloud when the message goes away", async () => {
+  // Silent stand-in that, like Chromium, reports a cancelled reading a moment later.
+  await page.evaluate(() => {
+    const state = window as unknown as { reading: SpeechSynthesisUtterance | null };
+    state.reading = null;
+    window.speechSynthesis.speak = (utterance) => { state.reading = utterance; };
+    window.speechSynthesis.cancel = () => { const old = state.reading; state.reading = null; if (old) setTimeout(() => old.dispatchEvent(new Event("error")), 20); };
+  });
+  const reading = (): Promise<boolean> => page.evaluate(() => Boolean((window as unknown as { reading: unknown }).reading));
+  const play = page.getByRole("button", { name: "Play latest assistant response" }), stop = page.getByRole("button", { name: "Interrupt voice" });
+  await page.locator(".thread", { hasText: "First chat" }).click();
+  await play.click();
+  await play.click();
+  await page.waitForTimeout(100);
+  await expect(stop).toBeVisible();
+  expect(await reading()).toBe(true);
+  await stop.click();
+  expect(await reading()).toBe(false);
+
+  await play.click();
+  await page.locator("#gideon-mode-mission").click();
+  await expect.poll(reading).toBe(false);
+  await page.locator("#gideon-mode-ask").click();
+
+  await play.click();
+  expect(await reading()).toBe(true);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.locator(".thread", { hasText: "First chat" })).toHaveCount(0);
+  await expect.poll(reading).toBe(false);
+  await expect(stop).toHaveCount(0);
+});
+
 test("keeps the API key and conversations out of the page and sends no stray tools in Ask mode", async () => {
   expect(requests.find((body) => JSON.stringify(body).includes("Are you there?"))?.tools).toBeUndefined();
   expect(await page.evaluate(() => "require" in window || "process" in window)).toBe(false);

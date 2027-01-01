@@ -30,6 +30,7 @@ import { TraceService } from "./observability/trace-service";
 import { OsIntegration } from "./os-integration";
 import { describeShutdownActivity, shouldConfirmShutdown } from "./os-integration-policy";
 import { SplashController } from "./splash/splash-controller";
+import { developmentAppId, gideonAppId, repairShortcuts } from "./windows-identity";
 
 let mainWindow: BrowserWindow | null = null;
 let unregisterIpc: (() => void) | null = null;
@@ -201,7 +202,11 @@ function restrictPermissions(): void {
 }
 
 app.whenReady().then(() => {
-  app.setAppUserModelId("com.munesoft.gideon");
+  app.setAppUserModelId(app.isPackaged ? gideonAppId : developmentAppId);
+  if (process.platform === "win32") {
+    if (!app.isPackaged) app.on("browser-window-created", (_event, window) => window.setAppDetails({ appId: `${developmentAppId}.window` }));
+    else if (!process.env.GIDEON_USER_DATA) repairShortcuts(join(app.getPath("appData"), "Microsoft/Windows/Start Menu/Programs"), process.execPath, shell);
+  }
   restrictPermissions();
   splashController = new SplashController({
     introDir: mediaDir("intro"), voicesDir: mediaDir("voices"),

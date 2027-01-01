@@ -10,8 +10,8 @@ npm run package
 This runs lint-free production builds (`electron-vite build` via `npm run build`, which also typechecks) and then `electron-builder`, producing:
 
 - `dist/win-unpacked/Gideon.exe` — the unpacked application for direct inspection.
-- `dist/Gideon-0.2.0-win-x64.zip` — the same application as a portable zip, with `READ ME FIRST.txt` beside `Gideon.exe`.
-- `dist/Gideon-Setup-0.2.0.exe` — the NSIS installer (per-user, no admin required; assisted mode with a changeable install directory, start-menu and desktop shortcuts, and an uninstall entry).
+- `dist/Gideon-0.2.1-win-x64.zip` — the same application as a portable zip, with `READ ME FIRST.txt` beside `Gideon.exe`.
+- `dist/Gideon-Setup-0.2.1.exe` — the NSIS installer (per-user, no admin required; assisted mode with a changeable install directory, start-menu and desktop shortcuts, and an uninstall entry).
 
 `npm run package:dir` builds only the unpacked directory (faster iteration).
 

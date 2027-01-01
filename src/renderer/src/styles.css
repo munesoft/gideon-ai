@@ -92,13 +92,14 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .recovery-note { margin: 20px 0 0; color: var(--faint); font-size: 9px; line-height: 1.55; }
 
 .gideon-shell {
+  --rail: 68px;
   display: grid;
-  grid-template-columns: 68px 260px minmax(520px, 1fr);
+  grid-template-columns: var(--rail) 260px minmax(520px, 1fr);
   width: 100%;
   height: 100%;
 }
 
-.gideon-shell--context { grid-template-columns: 68px 260px minmax(520px, 1fr) 310px; }
+.gideon-shell--context { grid-template-columns: var(--rail) 260px minmax(520px, 1fr) 310px; }
 
 .rail, .sidebar, .context-dock { border-right: 1px solid var(--line); background: var(--chrome); backdrop-filter: blur(24px); }
 .rail { display: flex; flex-direction: column; align-items: center; padding: 18px 10px; z-index: 2; }
@@ -107,7 +108,17 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .app-mark span { position: absolute; inset: 0; border: 1px solid var(--cyan); border-radius: 8px; box-shadow: 0 0 18px rgba(107, 231, 221, 0.22); }
 .app-mark span:nth-child(2) { inset: 5px; border-color: var(--blue); }
 .app-mark span:nth-child(3) { inset: 10px; background: white; border: none; }
-.rail__nav { display: flex; flex: 1; flex-direction: column; gap: 10px; margin-top: 38px; }
+.gideon-shell--menu { --rail: 176px; }
+.gideon-shell--menu .rail { align-items: stretch; }
+.rail__nav { display: flex; flex: 1; flex-direction: column; gap: 10px; margin-top: 24px; }
+.rail-button { display: flex; align-items: center; gap: 8px; width: 38px; min-height: 38px; padding: 0; overflow: hidden; border: 0; border-radius: 11px; background: transparent; color: var(--muted); font-size: 12px; text-align: left; white-space: nowrap; }
+.rail-button__glyph { flex: 0 0 38px; font-size: 13px; text-align: center; }
+.rail-button__label { display: none; }
+.gideon-shell--menu .rail-button { width: 100%; }
+.gideon-shell--menu .rail-button__label { display: inline; }
+.rail-button:hover, .rail-button--active { background: rgba(255,255,255,.07); color: var(--text); }
+:root[data-theme="light"] .rail-button:hover, :root[data-theme="light"] .rail-button--active { background: rgba(20,40,70,.08); }
+.rail-button .avatar { display: grid; flex: 0 0 34px; margin-left: 2px; place-items: center; }
 .icon-button, .soft-button { display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); }
 .icon-button:hover, .icon-button--active, .soft-button:hover { background: rgba(255,255,255,.07); color: var(--text); }
 .icon-button:disabled:hover { background: transparent; color: var(--muted); }
@@ -387,13 +398,17 @@ h1 { margin-bottom: 0; font-size: 20px; letter-spacing: -.02em; }
 @keyframes blink { 50% { opacity: 0; } }
 @keyframes pulse-dot { 0%, 100% { opacity: .25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
 
+@media (min-width: 1241px) {
+  .gideon-shell--menu.gideon-shell--context { grid-template-columns: var(--rail) 260px minmax(480px, 1fr) 310px; }
+}
+
 @media (max-width: 1240px) {
-  .gideon-shell--context { grid-template-columns: 68px 240px minmax(500px, 1fr); }
+  .gideon-shell--context { grid-template-columns: var(--rail) 240px minmax(500px, 1fr); }
   .context-dock { display: none; }
 }
 
 @media (max-width: 900px) {
-  .gideon-shell, .gideon-shell--context { grid-template-columns: 60px minmax(0, 1fr); }
+  .gideon-shell, .gideon-shell--context { grid-template-columns: var(--rail) minmax(0, 1fr); }
   .sidebar, .context-dock { display: none; }
   .readiness-grid { grid-template-columns: 1fr; }
   .conversation { padding-inline: 24px; }

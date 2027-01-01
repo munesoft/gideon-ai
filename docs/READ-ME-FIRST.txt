@@ -1,4 +1,4 @@
-Gideon 0.2.0 for Windows 10 and 11 (64-bit)
+Gideon 0.2.1 for Windows 10 and 11 (64-bit)
 
 START
 1. Extract the whole zip into a folder of your own, such as Documents\Gideon.
@@ -8,7 +8,7 @@ START
 WINDOWS WARNING
 This build is not code-signed, so Windows may show "Windows protected your PC".
 First check that the SHA-256 of the zip matches the one on the release page:
-    Get-FileHash .\Gideon-0.2.0-win-x64.zip
+    Get-FileHash .\Gideon-0.2.1-win-x64.zip
 If it matches, choose More info, then Run anyway. If it does not match, delete it.
 
 CONNECT A MODEL

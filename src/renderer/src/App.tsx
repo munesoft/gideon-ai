@@ -64,7 +64,7 @@ function AppMark() {
 }
 
 export function App() {
-  const { mode, setMode, contextOpen, toggleContext, theme, setTheme } = useShellStore();
+  const { mode, setMode, contextOpen, toggleContext, railExpanded, toggleRail, theme, setTheme } = useShellStore();
   const [snapshot, setSnapshot] = useState<SystemSnapshot | null>(null);
   const [provider, setProvider] = useState<ProviderConfiguration | null>(null);
   const [savedProviders, setSavedProviders] = useState<ProviderConfiguration[]>([]);
@@ -96,6 +96,7 @@ export function App() {
   const attachmentInputRef = useRef<HTMLInputElement>(null);
   const temporaryConversationIds = useRef(new Set<string>());
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const spokenRef = useRef<{ messageId: string; utterance: SpeechSynthesisUtterance } | null>(null);
 
   const activeConversation = conversations.find((item) => item.id === activeConversationId) ?? null;
   const run = activeConversationId ? runs[activeConversationId] : undefined;
@@ -103,6 +104,12 @@ export function App() {
   // The saved reply can load just before the run is reported as finished, so never show both.
   const draftResponse = messages.at(-1)?.role === "assistant" ? "" : run?.draft ?? "";
   const firstApproval = approvals[0]?.approval;
+
+  // Stop reading aloud once the message is deleted or no longer on screen, where the stop button is.
+  useEffect(() => {
+    const spoken = spokenRef.current;
+    if (spoken && (mode === "mission" || mode === "automate" || !messages.some((message) => message.id === spoken.messageId))) stopSpeaking();
+  }, [messages, mode]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -429,16 +436,22 @@ export function App() {
     if (!lastAssistant) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(lastAssistant.content);
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
+    // A cancelled reading reports its end late, so it must not mark a newer one as finished.
+    utterance.onend = utterance.onerror = () => { if (spokenRef.current?.utterance === utterance) { spokenRef.current = null; setSpeaking(false); } };
+    spokenRef.current = { messageId: lastAssistant.id, utterance };
     setSpeaking(true);
     window.speechSynthesis.speak(utterance);
   }
 
-  function interruptVoicePlayback(): void {
+  function stopSpeaking(): void {
+    spokenRef.current = null;
     window.speechSynthesis.cancel();
-    recognitionRef.current?.abort();
     setSpeaking(false);
+  }
+
+  function interruptVoicePlayback(): void {
+    stopSpeaking();
+    recognitionRef.current?.abort();
     setListening(false);
   }
 
@@ -515,17 +528,18 @@ export function App() {
     document.getElementById(`gideon-mode-${next.id}`)?.focus();
   }
 
-  return <div className={`gideon-shell ${contextOpen ? "gideon-shell--context" : ""}`}>
+  return <div className={`gideon-shell ${contextOpen ? "gideon-shell--context" : ""} ${railExpanded ? "gideon-shell--menu" : ""}`}>
     <a className="skip-link" href="#main-content">Skip to conversation</a>
     <aside className="rail" aria-label="Primary navigation">
       <div className="brand" title="Gideon"><AppMark /></div>
       <nav className="rail__nav">
-        <button className="icon-button icon-button--active" aria-label="Conversations" aria-current="page">◈</button>
-        <button className="icon-button" aria-label="Open missions" onClick={()=>setMode("mission")}>⌁</button>
-        <button className="icon-button" aria-label="Open automations" onClick={()=>setMode("automate")}>◇</button>
-        <button className="icon-button" aria-label="Open System Center" onClick={()=>setSystemCenterOpen(true)}>⊕</button>
+        <RailButton glyph={railExpanded ? "«" : "»"} label={railExpanded ? "Collapse menu" : "Expand menu"} expanded={railExpanded} onClick={toggleRail} />
+        <RailButton glyph="◈" label="Conversations" active={mode === "ask" || mode === "act"} onClick={() => { if (mode === "mission" || mode === "automate") setMode("ask"); }} />
+        <RailButton glyph="⌁" label="Missions" active={mode === "mission"} onClick={() => setMode("mission")} />
+        <RailButton glyph="◇" label="Automations" active={mode === "automate"} onClick={() => setMode("automate")} />
+        <RailButton glyph="⊕" label="System Center" onClick={() => setSystemCenterOpen(true)} />
       </nav>
-      <button className="avatar" aria-label="Open provider settings" onClick={() => setSettingsOpen(true)}>GM</button>
+      <button className="rail-button rail-button--settings" aria-label="Open provider settings" title="Settings" onClick={() => setSettingsOpen(true)}><span className="avatar" aria-hidden="true">GM</span><span className="rail-button__label">Settings</span></button>
     </aside>
 
     <aside className="sidebar" aria-label="Conversation navigation">
@@ -626,7 +640,7 @@ export function App() {
             <input ref={attachmentInputRef} className="sr-only" type="file" multiple accept="text/*,image/*,.md,.json,.csv,.ts,.tsx,.js,.jsx,.txt,.log,.yaml,.yml" onChange={(event) => void addAttachments(event.target.files)} />
             <button type="button" disabled={busy} aria-pressed={listening} aria-label={listening ? "Stop voice input" : "Start voice input"} onClick={toggleVoiceInput}>{listening ? "Stop" : "Mic"}</button>
             <button type="button" disabled={busy || !messages.some((message) => message.role === "assistant" && message.status === "complete")} aria-label="Play latest assistant response" onClick={speakLastAssistantMessage}>Play</button>
-            {(speaking || listening) && <button type="button" aria-label="Interrupt voice" onClick={interruptVoicePlayback}>Cut</button>}
+            {(speaking || listening) && <button type="button" aria-label="Interrupt voice" onClick={interruptVoicePlayback}>Stop</button>}
             <label className="composer-toggle"><input type="checkbox" checked={temporaryMode} disabled={busy} onChange={(event) => setTemporaryMode(event.target.checked)} /> Temporary</label>
             <label className="composer-toggle" title="Add relevant saved memories to your messages"><input type="checkbox" checked={useMemory} disabled={busy || temporaryMode} onChange={(event) => { setUseMemory(event.target.checked); localStorage.setItem(memoryPreferenceKey, event.target.checked ? "1" : "0"); }} /> Memory</label>
             <span>{mode === "act" ? workspace ? `Scoped to ${workspace.name}` : "Workspace required" : providerText ?? "Provider setup required"}</span></div>
@@ -665,6 +679,13 @@ export function App() {
     {prompt && <TextPrompt key={prompt.title} {...prompt} onClose={() => setPrompt(null)} />}
     <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{firstApproval ? `Approval required: ${firstApproval.summary}` : toolActivity ?? ""}</div>
   </div>;
+}
+
+/** A button in the far-left menu. Its name is a tooltip until the menu is expanded. */
+function RailButton({ glyph, label, active, expanded, onClick }: { glyph: string; label: string; active?: boolean; expanded?: boolean; onClick: () => void }) {
+  return <button type="button" className={`rail-button ${active ? "rail-button--active" : ""}`} aria-label={label} aria-current={active ? "page" : undefined} aria-expanded={expanded} title={label} onClick={onClick}>
+    <span className="rail-button__glyph" aria-hidden="true">{glyph}</span><span className="rail-button__label">{label}</span>
+  </button>;
 }
 
 async function base64(file: File): Promise<string> {

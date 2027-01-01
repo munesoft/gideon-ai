@@ -1,6 +1,6 @@
 # Known issues and limitations
 
-_Updated 2027-01-01 for 0.2.0._
+_Updated 2027-01-01 for 0.2.1._
 
 ## Release status
 

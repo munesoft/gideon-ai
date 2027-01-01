@@ -2,15 +2,24 @@
 
 Gideon follows [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change behavior.
 
-## Unreleased
+## 0.2.1 - 2027-01-01
 
 ### Added
 
+- The far-left menu can be expanded to show the name of each item. Gideon remembers your choice. When collapsed, the names appear as tooltips.
 - **Switch to Act** button in Ask mode. It changes the mode and opens the folder picker, and keeps what you typed.
 
 ### Changed
 
 - In Ask mode, the model is told what Act mode can do, so it can point you there instead of only saying that it has no tools.
+- The button that stops reading aloud now says **Stop** instead of Cut.
+
+### Fixed
+
+- Reading aloud went on after its conversation was deleted. It now stops when the message is deleted, or when you open another conversation, a mission, or an automation.
+- The button to stop reading aloud disappeared if you chose Play twice.
+- The taskbar could show the Electron icon instead of Gideon's on a computer where Gideon had also been run from source.
+- The first button in the far-left menu did nothing. It now returns you to your conversations.
 
 ## 0.2.0 - 2027-01-01
 

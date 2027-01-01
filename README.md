@@ -39,7 +39,7 @@
 > **Gideon AI is powered by [Munesoft Agent](https://github.com/munesoft/agent).** The published [`@munesoft/agent` npm package](https://www.npmjs.com/package/@munesoft/agent) provides the agent runtime, model abstraction, routing, approvals, workflows, orchestration, memory, MCP discovery, plugin registry, tracing, and evaluation foundations that Gideon turns into a secure Windows desktop experience.
 
 > [!WARNING]
-> Gideon AI `0.2.0` is a preview release. **[Download it for Windows](https://github.com/munesoft/gideon-ai/releases/latest)** as a portable zip or an installer. It is not code-signed, so Windows SmartScreen will warn you; check the published SHA-256 first. Signed updates, clean-machine acceptance, and an independent security review are still open. See the [changelog](CHANGELOG.md) and [known issues](docs/KNOWN_ISSUES.md).
+> Gideon AI `0.2.1` is a preview release. **[Download it for Windows](https://github.com/munesoft/gideon-ai/releases/latest)** as a portable zip or an installer. It is not code-signed, so Windows SmartScreen will warn you; check the published SHA-256 first. Signed updates, clean-machine acceptance, and an independent security review are still open. See the [changelog](CHANGELOG.md) and [known issues](docs/KNOWN_ISSUES.md).
 
 ## Contents
 
@@ -350,13 +350,13 @@ npm run dev
 
 From [GitHub Releases](https://github.com/munesoft/gideon-ai/releases/latest), download either:
 
-- `Gideon-0.2.0-win-x64.zip`: extract it anywhere and run `Gideon.exe`.
-- `Gideon-Setup-0.2.0.exe`: an installer with shortcuts and an uninstaller. It needs no administrator rights.
+- `Gideon-0.2.1-win-x64.zip`: extract it anywhere and run `Gideon.exe`.
+- `Gideon-Setup-0.2.1.exe`: an installer with shortcuts and an uninstaller. It needs no administrator rights.
 
 Compare the file with `SHA256SUMS.txt` on the release page:
 
 ```powershell
-Get-FileHash .\Gideon-0.2.0-win-x64.zip
+Get-FileHash .\Gideon-0.2.1-win-x64.zip
 ```
 
 Neither file is code-signed, so Windows may show "Windows protected your PC". If the hash matches, choose **More info**, then **Run anyway**.
@@ -458,10 +458,10 @@ npm run test:e2e
 npm run security:deps
 ```
 
-For 0.2.0 these passed:
+For 0.2.1 these passed:
 
-- 227 unit, integration, and security tests, including every provider adapter against a local mock server.
-- 15 Playwright tests that drive the real application, and the same agent flow on the packaged executable.
+- 231 unit, integration, and security tests, including every provider adapter against a local mock server.
+- 17 Playwright tests that drive the real application, and the same agent flow on the packaged executable.
 - Strict TypeScript, lint, the production build, and the dependency audit gate (no high or critical advisories).
 
 The tests include IPC contracts, sender validation, secret redaction, prompt-injection fixtures, approval replay and race behavior, workspace traversal and symlink defenses, command composition blocking, cancellation, provider/runtime recovery, database migrations, encrypted lifecycle operations, missions, workflows, memory, extensions, observability, operating-system policy, accessibility semantics, splash rotation, and packaged startup.
@@ -478,8 +478,8 @@ npm run package
 Expected development artifacts:
 
 - `dist/win-unpacked/Gideon.exe` — unpacked application executable.
-- `dist/Gideon-0.2.0-win-x64.zip` — portable application.
-- `dist/Gideon-Setup-0.2.0.exe` — per-user NSIS installer.
+- `dist/Gideon-0.2.1-win-x64.zip` — portable application.
+- `dist/Gideon-Setup-0.2.1.exe` — per-user NSIS installer.
 
 The packaging allowlist includes compiled `out/` bundles, production dependencies—including **Munesoft Agent**—application icons, and startup media. Tests, logs, local databases, credentials, development source, and private source maps are excluded.
 

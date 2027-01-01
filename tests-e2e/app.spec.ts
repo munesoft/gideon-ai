@@ -78,7 +78,7 @@ test("reduced motion preference disables long animations", async () => {
 
 test("System Center opens with Skill Dock, Teams, and Data controls", async () => {
   await launch();
-  await page.locator("button[aria-label='Open System Center']").click();
+  await page.locator("button[aria-label='System Center']").click();
   const dialog = page.locator(".system-center");
   await expect(dialog).toBeVisible();
   await expect(dialog.locator(".system-row strong").first()).toBeVisible();
