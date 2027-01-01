@@ -23,6 +23,18 @@
   <a href="https://github.com/munesoft/gideon-ai/issues"><img alt="GitHub issues" src="https://img.shields.io/github/issues/munesoft/gideon-ai?style=flat-square" /></a>
 </p>
 
+<p align="center">
+  <a href="docs/images/act.webp"><img src="docs/images/act.webp" alt="Gideon in Act mode. It read a bakery's home page, proposes a new headline, and shows the page before and after with Deny and Approve buttons." /></a>
+</p>
+
+<p align="center">
+  <strong>Gideon shows you the exact change first. Nothing is written until you approve it.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/munesoft/gideon-ai/releases/latest"><strong>Download for Windows</strong></a> · <a href="#quick-start">Quick start</a> · <a href="#take-a-look">Take a look</a>
+</p>
+
 > [!IMPORTANT]
 > **Gideon AI is powered by [Munesoft Agent](https://github.com/munesoft/agent).** The published [`@munesoft/agent` npm package](https://www.npmjs.com/package/@munesoft/agent) provides the agent runtime, model abstraction, routing, approvals, workflows, orchestration, memory, MCP discovery, plugin registry, tracing, and evaluation foundations that Gideon turns into a secure Windows desktop experience.
 
@@ -31,6 +43,8 @@
 
 ## Contents
 
+- [Quick start](#quick-start)
+- [Take a look](#take-a-look)
 - [What Gideon AI is](#what-gideon-ai-is)
 - [Powered by Munesoft Agent](#powered-by-munesoft-agent)
 - [Core principles](#core-principles)
@@ -51,6 +65,33 @@
 - [Contributing](#contributing)
 - [Security reports](#security-reports)
 - [License](#license)
+
+## Quick start
+
+You need Windows 10 or 11, and either an API key from a model provider or a local model through Ollama or LM Studio.
+
+<img src="docs/images/connect.webp" align="right" width="330" alt="The Connect a model window with OpenRouter selected, and fields for the API key, model, and address." />
+
+1. **Get Gideon.** Download the zip from the [latest release](https://github.com/munesoft/gideon-ai/releases/latest), extract it, and run `Gideon.exe`. Windows may warn you because the file is not code-signed. [Check its SHA-256](#install-a-release) before you continue.
+2. **Connect a model.** Press `Ctrl+,`, choose a provider, and paste your key. Choose **Discover** to pick a model, then **Test & save**. Ollama and LM Studio need no key.
+3. **Ask something.** Type a question in **Ask**.
+4. **Let it do some work.** Switch to **Act**, choose **+ Scope** to pick a folder, and describe the change you want. Gideon reads the files, then shows you each edit to approve or deny.
+
+One OpenRouter key gives you hundreds of models. See [all supported providers](#supported-model-providers).
+
+<br clear="right" />
+
+## Take a look
+
+| Ask | Mission |
+|---|---|
+| [![A conversation in Ask mode with a formatted list and table](docs/images/ask.webp)](docs/images/ask.webp) | [![A completed mission with three steps and its token, tool, and cost limits](docs/images/mission.webp)](docs/images/mission.webp) |
+| **Talk it through.** Formatted answers, attachments, branches, and search. Conversations are stored on your computer. | **Hand over a bigger job.** Gideon works through the steps within the token, tool, time, and cost limits you set. |
+| **Automate** | **Light theme** |
+| [![A weekly automation waiting for its result to be reviewed](docs/images/automate.webp)](docs/images/automate.webp) | [![Act mode in the light theme](docs/images/light-theme.webp)](docs/images/light-theme.webp) |
+| **Repeat what works.** Run it on a schedule, when a folder changes, or from a local webhook, and review the result before it finishes. | **Use the look you like.** Choose dark, light, or your system setting. |
+
+<sub>Screenshots of Gideon 0.2.0 with sample files. The replies come from a scripted demo model, so yours will depend on the model you connect.</sub>
 
 ## What Gideon AI is
 
